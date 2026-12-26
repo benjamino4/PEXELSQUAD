@@ -14,6 +14,7 @@ import {
   FINISH_Y,
   MAX_PLAYERS,
   PLAYER_SIZE,
+  WALK_FRAME_DIST_PX,
 } from '../config/constants.js';
 import { bakeCharacterSprite } from '../engine/CharacterEngine.js';
 import {
@@ -21,6 +22,7 @@ import {
   computePlayerRank,
   countAlivePlayers,
   isWithinWakeMargin,
+  placePlayersOnStartLine,
   velocityToFacing,
 } from '../engine/CrowdSim.js';
 import { getTunables } from '../state/AdminTunables.js';
@@ -130,16 +132,17 @@ export function createRhythmSprintModule() {
         rhythmQualifyCap: 50,
       };
 
-      // Position players cleanly in starting sprint lane band
+      // Place ALL players on the EXACT SAME horizontal starting line (equal slots, zero head start)
+      const t = arena.tunables || getTunables();
+      const startY = Math.min((t.worldSize ?? 2400) - 160, t.startLineY ?? 2060);
       for (let i = 0; i < players.length; i++) {
-        const p = players[i];
-        p.stunTimer = 0;
-        p.finishOrder = 0;
-        if (!p.isLocal) {
-          p.y = CROWD_MIN_Y + 260 + rng() * (CROWD_MAX_Y - CROWD_MIN_Y - 260);
-        } else {
-          p.y = 1920;
-        }
+        players[i].stunTimer = 0;
+        players[i].finishOrder = 0;
+      }
+      placePlayersOnStartLine(players, t.worldSize ?? 2400, startY);
+      if (arena.camera && localPlayer) {
+        arena.camera.x = localPlayer.x + PLAYER_SIZE / 2;
+        arena.camera.y = localPlayer.y + PLAYER_SIZE / 2;
       }
 
       roundElapsedSec = 0;
@@ -313,9 +316,13 @@ export function createRhythmSprintModule() {
           localPlayer.y = checked.y;
           clampPlayerToWorld(localPlayer);
           localPlayer.moveDist += stepY;
-          localPlayer.bobOffset = Math.floor(localPlayer.moveDist / 8) % 2 === 0 ? 0 : -2;
+          localPlayer.velSpeed = dt > 0 ? stepY / dt : 0;
+          localPlayer.walkFrame = Math.floor(localPlayer.moveDist / WALK_FRAME_DIST_PX) % 4;
+          localPlayer.bobOffset = 0;
           localPlayer.facing = 'up';
         } else {
+          localPlayer.velSpeed = 0;
+          localPlayer.walkFrame = 0;
           localPlayer.bobOffset = 0;
         }
 
@@ -378,8 +385,12 @@ export function createRhythmSprintModule() {
 
           if (active) {
             p.moveDist += advance;
-            p.bobOffset = Math.floor(p.moveDist / 10) % 2 === 0 ? 0 : -2;
+            p.velSpeed = advance / aiDt;
+            p.walkFrame = Math.floor(p.moveDist / WALK_FRAME_DIST_PX) % 4;
+            p.bobOffset = 0;
             p.facing = velocityToFacing(sway, -advance, 'up');
+          } else {
+            p.velSpeed = 0;
           }
 
           if (p.y <= activeFinishY) {
@@ -404,6 +415,15 @@ export function createRhythmSprintModule() {
 
     render(ctx, camera) {
       const { camLeft, camTop, viewWorldW, viewWorldH, zoom } = camera;
+      const t = ctxArena?.tunables || getTunables();
+      const startY = Math.min((t.worldSize ?? 2400) - 160, t.startLineY ?? 2060);
+      if (startY >= camTop - 40 && startY <= camTop + viewWorldH + 40) {
+        const syLine = Math.round((startY + PLAYER_SIZE - camTop) * zoom);
+        ctx.fillStyle = '#FFB800';
+        ctx.fillRect(0, syLine, Math.round(viewWorldW * zoom), Math.max(2, Math.round(4 * zoom)));
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, syLine - 2, Math.round(viewWorldW * zoom), 2);
+      }
       // Draw Pink Guard overseers flanking the finish line
       const guardSprite = bakeCharacterSprite(
         {

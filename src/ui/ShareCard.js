@@ -129,8 +129,8 @@ export function renderShareCardCanvas(options) {
   ctx.lineWidth = 4;
   ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-  const spriteScale = 12;
-  const spriteSize = 12 * spriteScale;
+  const spriteScale = 9;
+  const spriteSize = 16 * spriteScale;
   renderCharacter(
     ctx,
     character,

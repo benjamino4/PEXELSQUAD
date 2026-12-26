@@ -5,7 +5,7 @@
  */
 
 import { DAILY_SPIN_REWARD, SEASON_ROUNDS } from '../config/constants.js';
-import { formatPlayerNumber, renderCharacter } from '../engine/CharacterEngine.js';
+import { formatPlayerNumber, IDLE_POSES, renderCharacter } from '../engine/CharacterEngine.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
 import { Inventory } from '../state/Inventory.js';
@@ -265,7 +265,7 @@ export function HomeScreen(container, nav) {
       const animate = (now) => {
         if (ctx) {
           const blink = (now % 3200) > 3040;
-          const bob = Math.sin(now * 0.004) > 0.25 ? -2 : 0;
+          const idlePose = IDLE_POSES[Math.floor(now / 520) % 2];
           ctx.clearRect(0, 0, 96, 96);
           const setGlow = Inventory.getPrimarySetGlowColor();
           if (setGlow) {
@@ -274,10 +274,11 @@ export function HomeScreen(container, nav) {
             ctx.fillRect(4, 6, 88, 84);
             ctx.globalAlpha = 1;
           }
-          renderCharacter(ctx, GameState.character, 0, bob + 2, 8, {
+          renderCharacter(ctx, GameState.character, 0, 0, 6, {
             facing: 'down',
             blink,
             showNumber: true,
+            pose: idlePose,
           });
         }
         rafId = requestAnimationFrame(animate);

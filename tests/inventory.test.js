@@ -184,7 +184,7 @@ test('Bundles, daily deals, weekend offers, and custom host zero-$CLICK reward r
   assert.equal(Economy.getBalance(), 0); // ZERO $CLICK from custom host tournament
 });
 
-test('Real animated pixel emotes have multi-frame grids, spriteSheetKey, and zero text-only labels', () => {
+test('Real animated pixel emotes have multi-frame on-body poses, spriteSheetKey, and zero floating rects or text labels', () => {
   assert.ok(EMOTES.length >= 29);
   for (const em of EMOTES) {
     assert.ok(Array.isArray(em.frames) && em.frames.length >= 2, `${em.id} needs >=2 frames`);
@@ -192,6 +192,11 @@ test('Real animated pixel emotes have multi-frame grids, spriteSheetKey, and zer
     assert.ok(em.frameDurationMs >= 80);
     assert.ok(typeof em.spriteSheetKey === 'string' && em.spriteSheetKey.length > 0);
     assert.equal(em.label, undefined, `${em.id} must not be text-only`);
+    for (const f of em.frames) {
+      assert.equal(f.rects, undefined, `${em.id} must not have detached floating rects`);
+      const hasPose = 'leftArm' in f || 'rightArm' in f || 'legs' in f || 'fallStage' in f;
+      assert.equal(hasPose, true, `${em.id} frame must describe an on-body pose`);
+    }
   }
   const waitWave = EMOTES.find((e) => e.id === 'emote_wait_wave');
   const vicCrown = EMOTES.find((e) => e.id === 'emote_vic_crown');

@@ -56,8 +56,8 @@ export function LeaderboardScreen(container, nav) {
               </div>
               <canvas
                 class="lb-avatar pixelated"
-                width="36"
-                height="36"
+                width="48"
+                height="48"
                 data-lb-idx="${r.rank - 1}"
               ></canvas>
               <div class="lb-info">

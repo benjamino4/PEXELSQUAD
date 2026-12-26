@@ -106,6 +106,9 @@ export function createCrowd(localConfig, totalPlayers = MAX_PLAYERS, rng = Math.
       swayAmp: 12 + rng() * 24,
       swaySpeed: 1.5 + rng() * 2.0,
       moveDist: rng() * 40,
+      lastTrailDist: 0,
+      walkFrame: 0,
+      animSeed: Math.floor(rng() * 5000),
       bobOffset: 0,
     });
   }
@@ -133,6 +136,9 @@ export function createCrowd(localConfig, totalPlayers = MAX_PLAYERS, rng = Math.
     swayAmp: 0,
     swaySpeed: 0,
     moveDist: 0,
+    lastTrailDist: 0,
+    walkFrame: 0,
+    animSeed: 0,
     bobOffset: 0,
   };
 
@@ -239,3 +245,37 @@ export function getFinishY() {
 export function getAiTickInterval(qualityMode = 'NORMAL') {
   return qualityMode === 'LOW' ? AI_LOW_TICK_INTERVAL : AI_TICK_INTERVAL;
 }
+
+/**
+ * Places ALL players (local + AI) onto the exact same horizontal starting line
+ * (equal X spacing across the lane, identical Y = startY, facing up).
+ * No player receives any positional head start.
+ */
+export function placePlayersOnStartLine(players, worldW = WORLD_WIDTH, startY = 2060) {
+  if (!Array.isArray(players) || players.length === 0) return startY;
+  const clampedY = Math.round(Math.max(400, Math.min(worldW - 120, startY)));
+  const marginX = 90;
+  const usableW = Math.max(400, worldW - marginX * 2 - PLAYER_SIZE);
+  const count = players.length;
+
+  // Deterministic center-friendly slot order so local player starts dead center
+  const localIdx = players.findIndex((p) => p.isLocal);
+  const ordered = players.slice();
+  if (localIdx >= 0) {
+    const [loc] = ordered.splice(localIdx, 1);
+    ordered.splice(Math.floor(ordered.length / 2), 0, loc);
+  }
+
+  for (let i = 0; i < count; i++) {
+    const p = ordered[i];
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    p.x = Math.round(marginX + t * usableW);
+    p.y = clampedY;
+    p.facing = 'up';
+    p.velSpeed = 0;
+    p.walkFrame = 0;
+    p.bobOffset = 0;
+  }
+  return clampedY;
+}
+

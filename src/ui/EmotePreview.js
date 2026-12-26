@@ -1,19 +1,19 @@
 /**
  * EmotePreview.js — Lightweight 10Hz animated pixel preview loop that draws
- * a character with real multi-frame pixel emote sprite animation (pose + overlay)
- * and optional flat pixel set-bonus glow. ZERO text-only emote popups.
+ * the 16x16 character performing real multi-frame ON-BODY emote poses
+ * (or 2-frame idle breathing bob + periodic blink when idle).
+ * ZERO floating detached icons above head.
  */
 
-import { renderCharacter } from '../engine/CharacterEngine.js';
+import { IDLE_POSES, renderCharacter } from '../engine/CharacterEngine.js';
 import {
-  drawEmoteSpriteOverlay,
   EMOTE_UPDATE_INTERVAL_MS,
   getEmoteFrameAt,
 } from '../engine/EmotePlayer.js';
 
 /**
- * Starts a throttled 10Hz character + real pixel emote animation loop on a canvas.
- * Non-looping emotes play once up to their duration (or replay every 2.2s if `replay: true`).
+ * Starts a throttled 10Hz character + on-body emote animation loop on a canvas.
+ * Non-looping emotes play once up to their duration (or replay when `replay: true`).
  * Returns a stop() cleanup function.
  */
 export function startEmotePreviewLoop(canvas, getConfig, emote = null, options = {}) {
@@ -37,54 +37,38 @@ export function startEmotePreviewLoop(canvas, getConfig, emote = null, options =
         ? rawElapsed % ((emote.duration || 1500) + 700)
         : rawElapsed;
     const cfg = typeof getConfig === 'function' ? getConfig() : getConfig;
-    const frame =
+    const emoteFrame =
       isPlaying && (!replay || effectiveElapsed < (emote.duration || 1500))
         ? getEmoteFrameAt(emote, effectiveElapsed)
         : null;
 
-    const unit = Math.max(1, Math.round(scale / 4));
-    const dx = (frame?.dx || 0) * unit;
-    const dy = (frame?.dy || 0) * unit;
-    const facing = frame?.facing || options.facing || 'down';
-    const tiltRad = ((frame?.tiltDeg || 0) * Math.PI) / 180;
-    const squash = frame?.squash || 1;
-    const blink = (rawElapsed % 3200) > 3040;
+    const idleFrameIdx = Math.floor(rawElapsed / 520) % 2;
+    const pose = emoteFrame || IDLE_POSES[idleFrameIdx];
+    const facing = emoteFrame?.facingOverride || options.facing || 'down';
+    const blink = !emoteFrame && (rawElapsed % 3200) > 3040;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
 
-    const charW = 12 * scale;
-    const cx = canvas.width / 2 + dx;
-    const cy = canvas.height - charW / 2 - 2 + dy;
-    const ox = -charW / 2;
-    const oy = -charW / 2;
+    const charW = 16 * scale;
+    const ox = Math.round((canvas.width - charW) / 2);
+    const oy = Math.round(canvas.height - charW - 1);
 
     const glow = typeof baseGlowColor === 'function' ? baseGlowColor() : baseGlowColor;
     if (glow) {
       ctx.fillStyle = glow;
-      ctx.globalAlpha = 0.24;
-      ctx.fillRect(Math.round(cx + ox - 4), Math.round(cy + oy + 2), charW + 8, charW - 2);
-      ctx.fillRect(Math.round(cx + ox), Math.round(cy + oy - 2), charW, charW + 4);
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(ox - 2, oy + 4, charW + 4, charW - 6);
+      ctx.fillRect(ox + 2, oy, charW - 4, charW);
       ctx.globalAlpha = 1;
     }
 
-    ctx.save();
-    ctx.translate(Math.round(cx), Math.round(cy));
-    if (tiltRad !== 0) ctx.rotate(tiltRad);
-    if (squash !== 1) ctx.scale(1 / Math.max(0.7, squash), squash);
-    renderCharacter(ctx, cfg, ox, oy, scale, { facing, blink, showNumber });
-    ctx.restore();
-
-    if (emote && frame) {
-      drawEmoteSpriteOverlay(
-        ctx,
-        canvas.width / 2,
-        Math.round(cy + oy),
-        charW,
-        emote,
-        effectiveElapsed
-      );
-    }
+    renderCharacter(ctx, cfg, ox, oy, scale, {
+      facing,
+      blink,
+      showNumber,
+      pose,
+    });
   };
 
   drawFrame();

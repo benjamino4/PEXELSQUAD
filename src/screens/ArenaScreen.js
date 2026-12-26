@@ -22,8 +22,9 @@ import {
 } from '../config/constants.js';
 import {
   formatPlayerNumber,
-  getScaledCharacterSprite,
-  renderCharacterFast,
+  getScaledFallSprite,
+  getScaledIdleSprite,
+  getScaledWalkSprite,
 } from '../engine/CharacterEngine.js';
 import {
   createClientSimulator,
@@ -38,7 +39,7 @@ import {
 } from '../engine/CrowdSim.js';
 import { createSpatialGrid } from '../engine/SpatialGrid.js';
 import { getEmoteById } from '../data/emotes.js';
-import { createEmotePlayer } from '../engine/EmotePlayer.js';
+import { createEmotePlayer, drawEmoteOnCharacter } from '../engine/EmotePlayer.js';
 import { createParticlePool } from '../engine/ParticlePool.js';
 import { GameRegistry } from '../games/GameRegistry.js';
 import { getTunables } from '../state/AdminTunables.js';
@@ -55,7 +56,7 @@ import { showToast } from '../ui/Toast.js';
 function computeArenaRenderScale(cssW, cssH) {
   const byH = Math.floor(Math.max(240, cssH) / 260);
   const byW = Math.floor(Math.max(240, cssW) / 170);
-  return Math.max(2, Math.min(4, Math.min(byH, byW)));
+  return Math.max(2, Math.min(3, Math.min(byH, byW)));
 }
 
 const MINIMAP_PX = 80;
@@ -303,6 +304,7 @@ export function ArenaScreen(container, nav, params = {}) {
       activeModule = gameModule;
 
       const isRhythm = roundSpec.gameId === 'rhythm_sprint';
+      const isTugOfWar = roundSpec.gameId === 'tug_of_war';
       const debugQuery =
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('debug') === '1';
@@ -315,6 +317,37 @@ export function ArenaScreen(container, nav, params = {}) {
 
           <div class="arena-hud">
             <div>
+              ${
+                isTugOfWar
+                  ? `
+              <div class="tow-hud-top" data-testid="tow-hud-top">
+                <div class="tow-scoreboard">
+                  <div class="tow-team-badge" id="towBadgeA">
+                    <span id="towTeamAName" style="color:#00B86B;">TEAM GREEN</span>
+                    <span class="tow-team-score" id="towTeamAScore" data-testid="tow-score-a">???</span>
+                  </div>
+                  <div class="tow-cycle-box">
+                    <span id="towCycleLabel" data-testid="tow-cycle">CYCLE 1/5</span>
+                    <span class="tow-timer-big" id="towTimerBig" data-testid="tow-timer">15S</span>
+                    <div class="tow-timer-segments" id="towTimerSegs">
+                      ${Array.from({ length: 10 }, () => `<span class="tow-timer-seg is-green"></span>`).join('')}
+                    </div>
+                  </div>
+                  <div class="tow-team-badge tow-team-badge--right" id="towBadgeB">
+                    <span id="towTeamBName" style="color:#FF2D7A;">TEAM PINK</span>
+                    <span class="tow-team-score" id="towTeamBScore" data-testid="tow-score-b">???</span>
+                  </div>
+                </div>
+                <div class="tow-rope-bar" aria-label="Rope position">
+                  <div class="tow-rope-track"></div>
+                  <div class="tow-rope-winline tow-rope-winline--a" id="towWinLineA"></div>
+                  <div class="tow-rope-winline tow-rope-winline--b" id="towWinLineB"></div>
+                  <div class="tow-rope-center"></div>
+                  <div class="tow-rope-knot" id="towRopeKnot" data-testid="tow-rope-knot"></div>
+                </div>
+              </div>
+              `
+                  : `
               <div class="hud-top">
                 <div class="hud-col-left">
                   <div class="hud-box" data-testid="hud-alive">
@@ -346,17 +379,54 @@ export function ArenaScreen(container, nav, params = {}) {
                   ></canvas>
                 </div>
               </div>
+              `
+              }
 
               <div class="hud-banner-wrap">
                 <div class="hud-banner" id="hudBanner" data-testid="hud-banner">
-                  ${isRhythm ? 'WATCH THE BEAT' : 'GREEN LIGHT - RUN!'}
+                  ${isTugOfWar ? 'TAP PULL ON GREEN/GOLD!' : isRhythm ? 'WATCH THE BEAT' : 'GREEN LIGHT - RUN!'}
                 </div>
               </div>
             </div>
 
             <div class="hud-bottom">
               ${
-                isRhythm
+                isTugOfWar
+                  ? `
+                <div class="tow-controls" data-testid="tow-controls">
+                  <div class="tow-gauge-row">
+                    <div class="tow-gauge-frame" id="towGaugeFrame">
+                      <canvas id="towGaugeCanvas" class="tow-gauge-canvas pixelated" width="128" height="128" data-testid="tow-gauge"></canvas>
+                    </div>
+                    <div class="tow-personal-stats">
+                      <div>
+                        <div class="muted">CYCLE</div>
+                        <div class="tow-stat-val" id="towLocalCycle">0</div>
+                      </div>
+                      <div>
+                        <div class="muted">TOTAL</div>
+                        <div class="tow-stat-val" id="towLocalTotal">0</div>
+                      </div>
+                      <div>
+                        <div class="muted">LAST</div>
+                        <div class="tow-last-tap" id="towLastTap">--</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="tow-pull-row">
+                    <button type="button" class="tow-pull-btn" id="btnTowPull" data-testid="tow-pull-btn">
+                      PULL!
+                    </button>
+                    ${
+                      isSpectating
+                        ? `<button type="button" class="px-btn hud-btn-mini" id="btnSpecEmote" data-testid="spectator-emote-btn">${renderPixelIcon('sparkle', '#FFB800', 12)}<span>CHEER</span></button>
+                           <button type="button" class="px-btn px-btn--gold hud-btn-mini" id="btnFinishSpectate" data-testid="finish-spectate-btn">END</button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+              `
+                  : isRhythm
                   ? `
                 <div class="rhythm-controls">
                   <div class="rhythm-zone" id="zoneRhythmLeft" data-testid="rhythm-left-zone">
@@ -416,6 +486,16 @@ export function ArenaScreen(container, nav, params = {}) {
             </div>
           </div>
 
+          <div class="preround-overlay" id="preroundOverlay" data-testid="preround-overlay">
+            <div class="preround-card">
+              <div class="preround-label" id="preroundLabel">GET READY!</div>
+              <div class="preround-num" id="preroundNum" data-testid="preround-num">10</div>
+              <div class="preround-seg-bar" id="preroundSegBar">
+                ${Array.from({ length: 10 }, () => `<span class="preround-seg is-green"></span>`).join('')}
+              </div>
+            </div>
+          </div>
+
           <div class="death-overlay" id="deathOverlay" data-testid="death-card-overlay" hidden>
             <div class="death-card">
               <div class="mono" style="font-size:9px;color:var(--text-muted);">
@@ -454,7 +534,9 @@ export function ArenaScreen(container, nav, params = {}) {
       const canvas = container.querySelector('#arenaCanvas');
       const ctx = canvas.getContext('2d', { alpha: false });
       const minimapCanvas = container.querySelector('#minimapCanvas');
-      const mctx = minimapCanvas.getContext('2d', { alpha: false });
+      const mctx = minimapCanvas ? minimapCanvas.getContext('2d', { alpha: false }) : null;
+      const towGaugeCanvas = container.querySelector('#towGaugeCanvas');
+      const towGaugeCtx = towGaugeCanvas ? towGaugeCanvas.getContext('2d') : null;
 
       // AdminTunables snapshot for this arena run
       const tunables = getTunables();
@@ -492,6 +574,24 @@ export function ArenaScreen(container, nav, params = {}) {
       const zoneRightEl = container.querySelector('#zoneRhythmRight');
       const btnLeftEl = container.querySelector('#btnRhythmLeft');
       const btnRightEl = container.querySelector('#btnRhythmRight');
+
+      const towGaugeFrameEl = container.querySelector('#towGaugeFrame');
+      const towTeamANameEl = container.querySelector('#towTeamAName');
+      const towTeamBNameEl = container.querySelector('#towTeamBName');
+      const towTeamAScoreEl = container.querySelector('#towTeamAScore');
+      const towTeamBScoreEl = container.querySelector('#towTeamBScore');
+      const towCycleLabelEl = container.querySelector('#towCycleLabel');
+      const towTimerBigEl = container.querySelector('#towTimerBig');
+      const towTimerSegs = container.querySelectorAll('#towTimerSegs .tow-timer-seg');
+      const towRopeKnotEl = container.querySelector('#towRopeKnot');
+      const towLocalCycleEl = container.querySelector('#towLocalCycle');
+      const towLocalTotalEl = container.querySelector('#towLocalTotal');
+      const towLastTapEl = container.querySelector('#towLastTap');
+      const btnTowPullEl = container.querySelector('#btnTowPull');
+      const preroundOverlayEl = container.querySelector('#preroundOverlay');
+      const preroundLabelEl = container.querySelector('#preroundLabel');
+      const preroundNumEl = container.querySelector('#preroundNum');
+      const preroundSegs = container.querySelectorAll('#preroundSegBar .preround-seg');
 
       const deathOverlay = container.querySelector('#deathOverlay');
       const deathSpriteCanvas = container.querySelector('#deathSpriteCanvas');
@@ -539,16 +639,92 @@ export function ArenaScreen(container, nav, params = {}) {
         },
       });
 
+      emotePlayer.clearAll();
       gameModule.init(arenaCtx, crowd, GameState);
+
+      const preRoundTotalSec = Math.max(5, Math.min(20, Number(tunables.preRoundCountdownSec) || 10));
+      let preRoundRemainingSec = preRoundTotalSec;
+      let preRoundPrevWhole = -1;
+      let preRoundGoUntilMs = 0;
 
       let joyX = 0;
       let joyY = 0;
       let holdStill = false;
       let pendingRhythmTap = null;
+      let pendingPullTap = false;
       let speedHackUntil = 0;
       const keysDown = new Set();
+      const activePullPointers = new Set();
 
-      if (!isRhythm) {
+      const fireTowPullPress = (pointerId = 'mouse') => {
+        if (!btnTowPullEl) return;
+        activePullPointers.add(pointerId);
+        btnTowPullEl.classList.add('is-pressed');
+        btnTowPullEl.classList.remove('is-pulse');
+        void btnTowPullEl.offsetWidth;
+        btnTowPullEl.classList.add('is-pulse');
+        if (preRoundRemainingSec > 0) return;
+
+        // Instant zero-latency evaluation on pointerdown / touchstart
+        if (typeof gameModule.triggerPullTap === 'function') {
+          const res = gameModule.triggerPullTap();
+          if (res?.ok && towLastTapEl) {
+            towLastTapEl.textContent = res.isMiss ? 'MISS!' : `${res.zone.toUpperCase()} +${res.points}`;
+            towLastTapEl.style.color =
+              res.zone === 'gold' ? '#FFD700' : res.zone === 'green' ? '#00B86B' : res.zone === 'yellow' ? '#FFB800' : '#FF2D7A';
+          }
+          if (res?.ok && towGaugeFrameEl) {
+            const cls = res.isMiss ? 'tow-flash-red' : res.zone === 'yellow' ? 'tow-flash-yellow' : 'tow-flash-green';
+            towGaugeFrameEl.classList.remove('tow-flash-green', 'tow-flash-yellow', 'tow-flash-red');
+            void towGaugeFrameEl.offsetWidth;
+            towGaugeFrameEl.classList.add(cls);
+            window.setTimeout(() => towGaugeFrameEl.classList.remove(cls), 220);
+          }
+        } else {
+          pendingPullTap = true;
+        }
+      };
+
+      const releaseTowPullPress = (pointerId = 'mouse') => {
+        activePullPointers.delete(pointerId);
+        if (btnTowPullEl && activePullPointers.size === 0) {
+          btnTowPullEl.classList.remove('is-pressed');
+        }
+      };
+
+      if (isTugOfWar) {
+        if (btnTowPullEl) {
+          btnTowPullEl.disabled = true;
+          btnTowPullEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            fireTowPullPress(e.pointerId);
+          });
+          btnTowPullEl.addEventListener('pointerup', (e) => {
+            e.preventDefault();
+            releaseTowPullPress(e.pointerId);
+          });
+          btnTowPullEl.addEventListener('pointercancel', (e) => releaseTowPullPress(e.pointerId));
+          btnTowPullEl.addEventListener('pointerleave', (e) => releaseTowPullPress(e.pointerId));
+          btnTowPullEl.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+              fireTowPullPress(`t_${touch.identifier}`);
+            }
+          }, { passive: false });
+          btnTowPullEl.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+              releaseTowPullPress(`t_${touch.identifier}`);
+            }
+          }, { passive: false });
+          btnTowPullEl.addEventListener('touchcancel', (e) => {
+            for (const touch of e.changedTouches) {
+              releaseTowPullPress(`t_${touch.identifier}`);
+            }
+          });
+        }
+      } else if (!isRhythm) {
         const joyPad = container.querySelector('#joyPad');
         const joyKnob = container.querySelector('#joyKnob');
         joystickCtrl = createJoystick(joyPad, joyKnob, (dx, dy) => {
@@ -628,6 +804,11 @@ export function ArenaScreen(container, nav, params = {}) {
       }
 
       const onKeyDown = (e) => {
+        if (isTugOfWar && (e.code === 'Space' || e.code === 'Enter')) {
+          e.preventDefault();
+          if (!e.repeat) fireTowPullPress('kbd');
+          return;
+        }
         if (e.code === 'Space') {
           e.preventDefault();
           holdStill = true;
@@ -641,6 +822,10 @@ export function ArenaScreen(container, nav, params = {}) {
       };
 
       const onKeyUp = (e) => {
+        if (isTugOfWar && (e.code === 'Space' || e.code === 'Enter')) {
+          releaseTowPullPress('kbd');
+          return;
+        }
         if (e.code === 'Space') holdStill = false;
         keysDown.delete(e.code);
       };
@@ -688,6 +873,15 @@ export function ArenaScreen(container, nav, params = {}) {
       let prevDotColor = '';
       let prevDebugText = '';
       let prevCueSide = '__init__';
+      let prevTowCycleText = '';
+      let prevTowTimerText = '';
+      let prevTowScoreA = '';
+      let prevTowScoreB = '';
+      let prevTowKnotPct = -999;
+      let prevTowLocalCycle = -1;
+      let prevTowLocalTotal = -1;
+      let prevTowLastTapSeq = -1;
+      let prevTowFallState = null;
 
       let lastTime = performance.now();
       let fpsSampleAccum = 0;
@@ -792,8 +986,45 @@ export function ArenaScreen(container, nav, params = {}) {
 
         const tapNow = pendingRhythmTap;
         pendingRhythmTap = null;
+        const pullTapNow = pendingPullTap;
+        pendingPullTap = false;
 
-        inputBuffer.recordIfDue(dt, moveX, moveY, holdStill, Date.now(), (pkt) => {
+        // Synchronized Pre-Round Countdown Gate (ALL games lock controls until 0)
+        const inPreRound = preRoundRemainingSec > 0;
+        if (inPreRound) {
+          preRoundRemainingSec = Math.max(0, preRoundRemainingSec - dt);
+          const whole = Math.ceil(preRoundRemainingSec);
+          if (whole !== preRoundPrevWhole) {
+            preRoundPrevWhole = whole;
+            if (preroundNumEl) {
+              preroundNumEl.textContent = whole > 0 ? String(whole) : 'GO!';
+              const cls = whole <= 3 ? 'is-red' : whole <= Math.ceil(preRoundTotalSec * 0.6) ? 'is-yellow' : '';
+              preroundNumEl.className = `preround-num ${cls}`;
+            }
+            if (preroundLabelEl) {
+              preroundLabelEl.textContent = whole > 0 ? 'GET READY!' : 'ROUND START!';
+            }
+            const lit = Math.ceil((preRoundRemainingSec / preRoundTotalSec) * preroundSegs.length);
+            const segCls = whole <= 3 ? 'is-red' : whole <= Math.ceil(preRoundTotalSec * 0.6) ? 'is-yellow' : 'is-green';
+            for (let s = 0; s < preroundSegs.length; s++) {
+              preroundSegs[s].className = s < lit ? `preround-seg ${segCls}` : 'preround-seg';
+            }
+          }
+          if (preRoundRemainingSec <= 0) {
+            preRoundGoUntilMs = now + 550;
+            if (btnTowPullEl) btnTowPullEl.disabled = false;
+            TelegramBridge.haptic('success');
+          }
+        } else if (preroundOverlayEl && !preroundOverlayEl.hidden && now >= preRoundGoUntilMs) {
+          preroundOverlayEl.hidden = true;
+        }
+
+        const effectiveMoveX = inPreRound ? 0 : moveX;
+        const effectiveMoveY = inPreRound ? 0 : moveY;
+        const effectiveRhythmTap = inPreRound ? null : tapNow;
+        const effectivePullTap = inPreRound ? false : pullTapNow;
+
+        inputBuffer.recordIfDue(dt, effectiveMoveX, effectiveMoveY, holdStill || inPreRound, Date.now(), (pkt) => {
           bridge?.sendInput(pkt);
         });
 
@@ -803,18 +1034,25 @@ export function ArenaScreen(container, nav, params = {}) {
         arenaCtx.viewWorldW = viewWorldW;
         arenaCtx.viewWorldH = viewWorldH;
 
-        gameModule.update(dt, {
-          moveX,
-          moveY,
-          holdStill,
-          overrideSpeed,
-          rhythmTap: tapNow,
-        });
+        if (!inPreRound && !holdStill && Math.hypot(effectiveMoveX, effectiveMoveY) > 0.05) {
+          emotePlayer.cancelOnMoveOrRoundStart('local');
+        }
+
+        if (!inPreRound) {
+          gameModule.update(dt, {
+            moveX: effectiveMoveX,
+            moveY: effectiveMoveY,
+            holdStill,
+            overrideSpeed,
+            rhythmTap: effectiveRhythmTap,
+            pullTap: effectivePullTap,
+          });
+        }
         particles.update(dt);
 
         const halfP = PLAYER_SIZE / 2;
         const targetX = crowd.localPlayer.x + halfP;
-        const targetY = crowd.localPlayer.y + halfP;
+        const targetY = isTugOfWar ? Math.round(worldH / 2) : crowd.localPlayer.y + halfP;
         const halfW = viewWorldW / 2;
         const halfH = viewWorldH / 2;
         const clampedX = Math.max(halfW, Math.min(worldW - halfW, targetX));
@@ -846,17 +1084,19 @@ export function ArenaScreen(container, nav, params = {}) {
           ctx.fillStyle = floorPattern || '#0B0E14';
           ctx.fillRect(camLeft, camTop, viewWorldW, viewWorldH);
 
-          // △ ○ □ pixel floor motifs along arena lane
-          const motifNames = ['triangle', 'circle', 'square'];
-          for (let my = finishY + 260; my < worldH - 180; my += 360) {
-            if (my + 80 < camTop || my - 20 > camTop + viewWorldH) continue;
-            const mName = motifNames[((my / 360) | 0) % 3];
-            drawArenaMotif(ctx, mName, ((worldW >> 1) - 21) | 0, my, 6, '#1B2333');
-          }
+          // △ ○ □ pixel floor motifs along arena lane (skipped in Tug of War pit)
+          if (!isTugOfWar) {
+            const motifNames = ['triangle', 'circle', 'square'];
+            for (let my = finishY + 260; my < worldH - 180; my += 360) {
+              if (my + 80 < camTop || my - 20 > camTop + viewWorldH) continue;
+              const mName = motifNames[((my / 360) | 0) % 3];
+              drawArenaMotif(ctx, mName, ((worldW >> 1) - 21) | 0, my, 6, '#1B2333');
+            }
 
-          // Pre-rendered checkered finish line blit at tunables.finishY
-          if (camTop <= finishY + 30 && camTop + viewWorldH >= finishY - 30) {
-            ctx.drawImage(finishStrip, 0, finishY - 12);
+            // Pre-rendered checkered finish line blit at tunables.finishY
+            if (camTop <= finishY + 30 && camTop + viewWorldH >= finishY - 30) {
+              ctx.drawImage(finishStrip, 0, finishY - 12);
+            }
           }
 
           // Chunky brick perimeter walls with 2px black border + corner pips
@@ -904,52 +1144,81 @@ export function ArenaScreen(container, nav, params = {}) {
 
           visiblePlayers.sort(sortByLayer);
 
-          const drawSize = Math.round(12 * renderScale);
-          const blink = (now % 3200) > 3060;
+          const drawSize = Math.round(16 * renderScale);
+          const nowWallMs = Date.now();
+          const shadowPadX = Math.round(drawSize * 0.22);
+          const shadowW = Math.round(drawSize * 0.56);
 
-          // Pass A: subtle 1px-offset flat pixel shadows under feet (zero box outlines)
+          // Pass A: subtle flat pixel shadows under feet (zero box outlines)
           ctx.fillStyle = 'rgba(0,0,0,0.32)';
           for (let i = 0; i < visCount; i++) {
             const p = visiblePlayers[i];
             if (!p.alive) continue;
             const sx = ((p.x - camLeft) * zoom) | 0;
             const sy = ((p.y - camTop) * zoom) | 0;
-            ctx.fillRect(sx + 6, sy + drawSize - 1, drawSize - 12, 2);
+            ctx.fillRect(sx + shadowPadX, sy + drawSize - 2, shadowW, 2);
           }
 
-          // Pass B: pre-baked 1:1 sprites (NO box or rectangle outline around ANY player)
+          // Pass B: pre-baked 16x16 1:1 sprites (walk, idle bob/blink, 3-stage fall, on-body emotes, Tug of War poses)
           for (let i = 0; i < visCount; i++) {
             const p = visiblePlayers[i];
             const sx = ((p.x - camLeft) * zoom) | 0;
+            const sy = ((p.y - camTop) * zoom) | 0;
 
-            if (!p.alive) {
-              const age = Math.max(0, metrics.elapsedSimTime - p.deathTime);
-              const fade = Math.max(0, 1 - age);
-              const syBase = ((p.y - camTop) * zoom) | 0;
-              ctx.globalAlpha = fade * 0.8;
-              ctx.fillStyle = '#991B1B';
-              ctx.fillRect(sx + 3, syBase + drawSize - 6, drawSize - 6, 5);
-              ctx.fillStyle = p.config.bodyColor;
-              ctx.fillRect(sx + 5, syBase + drawSize - 9, drawSize - 10, 4);
-              ctx.globalAlpha = 1;
+            if (isTugOfWar && typeof gameModule.getPlayerSprite === 'function') {
+              const towSpr = gameModule.getPlayerSprite(p, now, drawSize);
+              if (p.alive) {
+                const footCol = p.towTeam === 'A' ? '#00B86B' : '#FF2D7A';
+                ctx.fillStyle = footCol;
+                ctx.fillRect(sx + shadowPadX, sy + drawSize - 1, shadowW, 2);
+              }
+              ctx.drawImage(towSpr, sx, sy);
+              if (p.isLocal && tunables.showLocalMarker) {
+                drawLocalTriangleMarker(ctx, sx + (drawSize >> 1), sy - 4, p.survived ? '#00B86B' : '#FFB800');
+              }
               continue;
             }
 
-            const sy = ((p.y - camTop + p.bobOffset * zoom) * zoom) | 0;
-            if (p.isLocal) {
-              if (blink) {
-                renderCharacterFast(ctx, p.config, sx, sy, renderScale, p.facing, true);
-              } else {
-                const spr = getScaledCharacterSprite(p.config, p.facing, drawSize);
-                ctx.drawImage(spr, sx, sy);
+            if (!p.alive) {
+              const age = Math.max(0, metrics.elapsedSimTime - p.deathTime);
+              const stage = age < 0.14 ? 1 : age < 0.28 ? 2 : 3;
+              const fade = Math.max(0, 1 - age);
+              if (fade > 0.02) {
+                const fallSpr = getScaledFallSprite(p.config, p.facing, stage, drawSize);
+                ctx.globalAlpha = fade;
+                ctx.drawImage(fallSpr, sx, sy);
+                ctx.globalAlpha = 1;
               }
-              if (tunables.showLocalMarker) {
-                const markerColor = p.survived ? '#00B86B' : holdStill ? '#FFFFFF' : '#FFB800';
-                drawLocalTriangleMarker(ctx, sx + (drawSize >> 1), sy - 4, markerColor);
-              }
+              continue;
+            }
+
+            const emoteId = p.isLocal ? 'local' : p.id;
+            const activeEmote = emotePlayer.getActiveEntry(emoteId, nowWallMs);
+            if (activeEmote) {
+              drawEmoteOnCharacter(
+                ctx,
+                sx,
+                sy,
+                drawSize,
+                p.config,
+                p.facing,
+                activeEmote.emote,
+                activeEmote.elapsedMs
+              );
+            } else if ((p.velSpeed || 0) > 4) {
+              const walkSpr = getScaledWalkSprite(p.config, p.facing, p.walkFrame || 0, drawSize);
+              ctx.drawImage(walkSpr, sx, sy);
             } else {
-              const spr = getScaledCharacterSprite(p.config, p.facing, drawSize);
-              ctx.drawImage(spr, sx, sy);
+              const seed = p.animSeed || 0;
+              const idleFrame = Math.floor((now + seed) / 520) % 2;
+              const blink = ((now + seed) % 3400) > 3240;
+              const idleSpr = getScaledIdleSprite(p.config, p.facing, idleFrame, blink, drawSize);
+              ctx.drawImage(idleSpr, sx, sy);
+            }
+
+            if (p.isLocal && tunables.showLocalMarker) {
+              const markerColor = p.survived ? '#00B86B' : holdStill ? '#FFFFFF' : '#FFB800';
+              drawLocalTriangleMarker(ctx, sx + (drawSize >> 1), sy - 4, markerColor);
             }
           }
 
@@ -957,23 +1226,27 @@ export function ArenaScreen(container, nav, params = {}) {
           particles.render(ctx, camLeft, camTop, viewWorldW, viewWorldH, zoom);
 
           // Dirty-checked HUD DOM updates
-          if (metrics.aliveCount !== prevAlive) {
+          if (aliveEl && metrics.aliveCount !== prevAlive) {
             prevAlive = metrics.aliveCount;
             aliveEl.textContent = String(metrics.aliveCount);
           }
 
-          const distM = Math.max(0, Math.round((crowd.localPlayer.y - finishY) / 10));
-          const distText = distM === 0 ? 'CROSSED!' : `FINISH ${distM}M`;
-          if (distText !== prevDistText) {
-            prevDistText = distText;
-            distEl.textContent = distText;
+          if (distEl) {
+            const distM = Math.max(0, Math.round((crowd.localPlayer.y - finishY) / 10));
+            const distText = distM === 0 ? 'CROSSED!' : `FINISH ${distM}M`;
+            if (distText !== prevDistText) {
+              prevDistText = distText;
+              distEl.textContent = distText;
+            }
           }
 
-          const sec = Math.max(0, Math.ceil(metrics.roundTimeRemaining));
-          const timerText = `00:${String(sec).padStart(2, '0')}`;
-          if (timerText !== prevTimerText) {
-            prevTimerText = timerText;
-            timerValEl.textContent = timerText;
+          if (timerValEl) {
+            const sec = Math.max(0, Math.ceil(metrics.roundTimeRemaining));
+            const timerText = `00:${String(sec).padStart(2, '0')}`;
+            if (timerText !== prevTimerText) {
+              prevTimerText = timerText;
+              timerValEl.textContent = timerText;
+            }
           }
 
           const banner = gameModule.getBannerState();
@@ -997,15 +1270,96 @@ export function ArenaScreen(container, nav, params = {}) {
             prevGlowCls = glowCls;
             glowEl.className = glowCls;
           }
-          const dotColor =
-            banner.phase === 'red'
-              ? '#FF2D7A'
-              : banner.phase === 'transition'
-              ? '#FFB800'
-              : '#00B86B';
-          if (dotColor !== prevDotColor) {
-            prevDotColor = dotColor;
-            timerDotEl.style.backgroundColor = dotColor;
+          if (timerDotEl) {
+            const dotColor =
+              banner.phase === 'red'
+                ? '#FF2D7A'
+                : banner.phase === 'transition'
+                ? '#FFB800'
+                : '#00B86B';
+            if (dotColor !== prevDotColor) {
+              prevDotColor = dotColor;
+              timerDotEl.style.backgroundColor = dotColor;
+            }
+          }
+
+          // Tug of War gauge + dirty-checked scoreboard/rope HUD
+          if (isTugOfWar && typeof gameModule.getTugOfWarState === 'function') {
+            if (towGaugeCtx) {
+              gameModule.renderGauge(towGaugeCtx, 128, 128);
+            }
+            const tw = gameModule.getTugOfWarState();
+            if (towTeamANameEl && towTeamANameEl.textContent !== tw.teamAName) {
+              towTeamANameEl.textContent = tw.teamAName;
+              towTeamANameEl.style.color = tw.teamAColor;
+            }
+            if (towTeamBNameEl && towTeamBNameEl.textContent !== tw.teamBName) {
+              towTeamBNameEl.textContent = tw.teamBName;
+              towTeamBNameEl.style.color = tw.teamBColor;
+            }
+            const cycText = `CYCLE ${tw.cycle}/${tw.totalCycles}`;
+            if (towCycleLabelEl && cycText !== prevTowCycleText) {
+              prevTowCycleText = cycText;
+              towCycleLabelEl.textContent = cycText;
+            }
+            const tSec = Math.max(0, Math.ceil(tw.phaseTimerSec));
+            const tText = `${tSec}S`;
+            if (towTimerBigEl && tText !== prevTowTimerText) {
+              prevTowTimerText = tText;
+              towTimerBigEl.textContent = tText;
+              const frac = tw.phaseDurationSec > 0 ? tw.phaseTimerSec / tw.phaseDurationSec : 0;
+              const lit = Math.ceil(frac * towTimerSegs.length);
+              const segCls = frac > 0.5 ? 'is-green' : frac > 0.25 ? 'is-yellow' : 'is-red';
+              for (let s = 0; s < towTimerSegs.length; s++) {
+                towTimerSegs[s].className = s < lit ? `tow-timer-seg ${segCls}` : 'tow-timer-seg';
+              }
+            }
+            const sAText = tw.scoresHidden ? '???' : String(tw.teamAScore);
+            if (towTeamAScoreEl && sAText !== prevTowScoreA) {
+              prevTowScoreA = sAText;
+              towTeamAScoreEl.textContent = sAText;
+            }
+            const sBText = tw.scoresHidden ? '???' : String(tw.teamBScore);
+            if (towTeamBScoreEl && sBText !== prevTowScoreB) {
+              prevTowScoreB = sBText;
+              towTeamBScoreEl.textContent = sBText;
+            }
+            const knotPct = Math.max(5, Math.min(95, Math.round(50 + tw.ropeNormPct * 0.45)));
+            if (towRopeKnotEl && knotPct !== prevTowKnotPct) {
+              prevTowKnotPct = knotPct;
+              towRopeKnotEl.style.left = `${knotPct}%`;
+            }
+            if (towLocalCycleEl && tw.localCycleScore !== prevTowLocalCycle) {
+              prevTowLocalCycle = tw.localCycleScore;
+              towLocalCycleEl.textContent = String(tw.localCycleScore);
+            }
+            if (towLocalTotalEl && tw.localTotalScore !== prevTowLocalTotal) {
+              prevTowLocalTotal = tw.localTotalScore;
+              towLocalTotalEl.textContent = String(tw.localTotalScore);
+            }
+            if (btnTowPullEl && tw.localFallen !== prevTowFallState) {
+              prevTowFallState = tw.localFallen;
+              btnTowPullEl.classList.toggle('is-fallen', tw.localFallen);
+              btnTowPullEl.textContent = tw.localFallen ? 'SLIPPED!' : 'PULL!';
+            }
+            const evTow = gameModule.consumeTapEvent?.();
+            if (evTow && evTow.seq !== prevTowLastTapSeq) {
+              prevTowLastTapSeq = evTow.seq;
+              if (towLastTapEl) {
+                towLastTapEl.textContent = evTow.isMiss ? 'MISS!' : `${evTow.zone.toUpperCase()} +${evTow.points}`;
+                towLastTapEl.style.color =
+                  evTow.zone === 'gold' ? '#FFD700' : evTow.zone === 'green' ? '#00B86B' : evTow.zone === 'yellow' ? '#FFB800' : '#FF2D7A';
+              }
+              if (towGaugeFrameEl) {
+                const cls = evTow.isMiss ? 'tow-flash-red' : evTow.zone === 'yellow' ? 'tow-flash-yellow' : 'tow-flash-green';
+                towGaugeFrameEl.classList.remove('tow-flash-green', 'tow-flash-yellow', 'tow-flash-red');
+                void towGaugeFrameEl.offsetWidth;
+                towGaugeFrameEl.classList.add(cls);
+                window.setTimeout(() => {
+                  towGaugeFrameEl.classList.remove(cls);
+                }, 220);
+              }
+            }
           }
 
           // Pixelated single-active Rhythm Sprint button update (dirty-checked)
@@ -1035,12 +1389,14 @@ export function ArenaScreen(container, nav, params = {}) {
           }
 
           // 80x80 minimap throttled to tunables.minimapHz (default 5Hz NORMAL / 3Hz LOW)
-          const mmInterval =
-            arenaCtx.qualityMode === 'LOW' ? minimapLowInterval : minimapNormalInterval;
-          minimapAccum += dt;
-          if (minimapAccum >= mmInterval) {
-            minimapAccum = 0;
-            redrawMinimapBuffer(camLeft, camTop, viewWorldW, viewWorldH);
+          if (!isTugOfWar && mctx) {
+            const mmInterval =
+              arenaCtx.qualityMode === 'LOW' ? minimapLowInterval : minimapNormalInterval;
+            minimapAccum += dt;
+            if (minimapAccum >= mmInterval) {
+              minimapAccum = 0;
+              redrawMinimapBuffer(camLeft, camTop, viewWorldW, viewWorldH);
+            }
           }
         }
 
@@ -1078,7 +1434,7 @@ export function ArenaScreen(container, nav, params = {}) {
                   const elimEm = getEmoteById(Inventory.getEquippedId('emote_elimination') || 'emote_elim_fall');
                   if (stopDeathEmote) stopDeathEmote();
                   stopDeathEmote = startEmotePreviewLoop(deathSpriteCanvas, () => GameState.character, elimEm, {
-                    scale: 6,
+                    scale: 5,
                     showNumber: true,
                     glowColor: () => Inventory.getPrimarySetGlowColor(),
                   });
@@ -1129,7 +1485,7 @@ export function ArenaScreen(container, nav, params = {}) {
                 const elimEm = getEmoteById(Inventory.getEquippedId('emote_elimination') || 'emote_elim_fall');
                 if (stopDeathEmote) stopDeathEmote();
                 stopDeathEmote = startEmotePreviewLoop(deathSpriteCanvas, () => GameState.character, elimEm, {
-                  scale: 6,
+                  scale: 5,
                   showNumber: true,
                   glowColor: () => Inventory.getPrimarySetGlowColor(),
                 });

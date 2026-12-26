@@ -10,6 +10,7 @@ import './engine/CharacterEngine.js';
 import { GameRegistry } from './games/GameRegistry.js';
 import { createRedLightModule } from './games/RedLightModule.js';
 import { createRhythmSprintModule } from './games/RhythmSprintModule.js';
+import { createTugOfWarModule } from './games/TugOfWarModule.js';
 import { AdminScreen } from './screens/AdminScreen.js';
 import { ArenaScreen } from './screens/ArenaScreen.js';
 import { CreateTournamentScreen } from './screens/CreateTournamentScreen.js';
@@ -62,6 +63,7 @@ function bootstrap() {
   // 3. Register playable mini-games into GameRegistry
   GameRegistry.register('red_light', createRedLightModule());
   GameRegistry.register('rhythm_sprint', createRhythmSprintModule());
+  GameRegistry.register('tug_of_war', createTugOfWarModule());
 
   // 4. Mount ScreenManager & register all 12 screens
   const screenRoot = document.getElementById('screen-root');
@@ -125,6 +127,19 @@ function bootstrap() {
   }
   if (qs.get('admin') === '1' && Economy.isAdmin()) {
     nav.go('admin');
+    return;
+  }
+  if (qs.get('game') === 'tug_of_war') {
+    nav.go('arena', {
+      roundSpec: {
+        round: 1,
+        totalRounds: 1,
+        gameId: 'tug_of_war',
+        name: 'Tug of War',
+        subtitle: 'MEDIUM 100–300 · Team Clash',
+        durationSec: 95,
+      },
+    });
     return;
   }
   const initialScreen = qs.get('screen') || 'home';

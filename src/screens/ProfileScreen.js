@@ -37,6 +37,22 @@ function setCrtEnabled(enabled) {
   }
 }
 
+function isHidePosters() {
+  try {
+    return window.localStorage.getItem('pixel_squid_hide_posters') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setHidePosters(hidden) {
+  try {
+    window.localStorage.setItem('pixel_squid_hide_posters', hidden ? '1' : '0');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function ProfileScreen(container, nav) {
   const renderProfile = () => {
     const wallet = Economy.getWallet();
@@ -44,6 +60,7 @@ export function ProfileScreen(container, nav) {
     const s = GameState.stats;
     const crtOn = isCrtEnabled();
     const hideEmotes = Inventory.isHideEmotes();
+    const hidePosters = isHidePosters();
     const xpPct = Math.min(12, Math.max(1, Math.round(((s.xp % 500) / 500) * 12)));
     const level = Math.floor(s.xp / 500) + 1;
     const equippedBanner = Inventory.getEquippedBanner();
@@ -153,6 +170,23 @@ export function ProfileScreen(container, nav) {
             ${hideEmotes ? 'ON' : 'OFF'}
           </button>
         </div>
+        <div class="settings-row" style="margin-top:8px;padding-top:8px;border-top:2px solid #2D3A54;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${renderPixelIcon('eyeOff', hidePosters ? '#FF2D7A' : '#8F9BBF', 18)}
+            <div>
+              <div class="mono" style="font-size:9px;font-weight:700;">HIDE POSTERS</div>
+              <div class="mono" style="font-size:8px;color:var(--text-muted);">HIDE LOBBY WALL ADS</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="px-btn ${hidePosters ? 'px-btn--pink' : ''}"
+            id="btnToggleHidePosters"
+            data-testid="toggle-hide-posters-btn"
+          >
+            ${hidePosters ? 'ON' : 'OFF'}
+          </button>
+        </div>
       </section>
 
       <section class="pixel-panel" style="margin-bottom:12px;">
@@ -247,7 +281,7 @@ export function ProfileScreen(container, nav) {
         ctx.fillRect(4, 6, 88, 84);
         ctx.globalAlpha = 1;
       }
-      renderCharacter(ctx, GameState.character, 0, 0, 8, { facing: 'down', showNumber: true });
+      renderCharacter(ctx, GameState.character, 0, 0, 6, { facing: 'down', showNumber: true });
     }
 
     container.querySelector('#btnProfBack').onclick = () => nav.go('home');
@@ -277,6 +311,14 @@ export function ProfileScreen(container, nav) {
       Inventory.setHideEmotes(next);
       TelegramBridge.haptic('light');
       showToast(next ? 'OTHER EMOTES HIDDEN' : 'ALL EMOTES VISIBLE', 'info');
+      renderProfile();
+    };
+
+    container.querySelector('#btnToggleHidePosters').onclick = () => {
+      const next = !isHidePosters();
+      setHidePosters(next);
+      TelegramBridge.haptic('light');
+      showToast(next ? 'LOBBY POSTERS HIDDEN' : 'LOBBY POSTERS SHOWN', 'info');
       renderProfile();
     };
 

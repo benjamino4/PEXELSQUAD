@@ -14,6 +14,7 @@ import {
   MAX_SPEED,
   PLAYER_SIZE,
   RED_GRACE_MS,
+  WALK_FRAME_DIST_PX,
 } from '../config/constants.js';
 import { getDollSprite } from '../engine/CharacterEngine.js';
 import { validateRedLight } from '../engine/ClientSimulator.js';
@@ -22,6 +23,7 @@ import {
   computePlayerRank,
   countAlivePlayers,
   isWithinWakeMargin,
+  placePlayersOnStartLine,
   rerollCrowdRedReactions,
   velocityToFacing,
 } from '../engine/CrowdSim.js';
@@ -119,6 +121,13 @@ export function createRedLightModule() {
       };
 
       const t = arena.tunables || getTunables();
+      const startY = Math.min((t.worldSize ?? 2400) - 160, t.startLineY ?? 2060);
+      placePlayersOnStartLine(players, t.worldSize ?? 2400, startY);
+      if (arena.camera && localPlayer) {
+        arena.camera.x = localPlayer.x + PLAYER_SIZE / 2;
+        arena.camera.y = localPlayer.y + PLAYER_SIZE / 2;
+      }
+
       scheduler = createLightScheduler({
         rng,
         speedMultiplier: roundSpec.speedMultiplier || 1.0,
@@ -257,20 +266,33 @@ export function createRedLightModule() {
               const dist = Math.hypot(localPlayer.x - prevX, localPlayer.y - prevY);
               localPlayer.velSpeed = dt > 0 ? dist / dt : 0;
               localPlayer.moveDist += dist;
-              localPlayer.bobOffset = Math.floor(localPlayer.moveDist / 10) % 2 === 0 ? 0 : -2;
+              localPlayer.walkFrame = Math.floor(localPlayer.moveDist / WALK_FRAME_DIST_PX) % 4;
+              localPlayer.bobOffset = 0;
               localPlayer.facing = step.facing;
+              if (localPlayer.moveDist - (localPlayer.lastTrailDist || 0) >= 14) {
+                localPlayer.lastTrailDist = localPlayer.moveDist;
+                ctxArena.particles?.spawnTrailSpark(
+                  localPlayer.x + PLAYER_SIZE / 2,
+                  localPlayer.y + PLAYER_SIZE - 2,
+                  localPlayer.config.trail,
+                  rng
+                );
+              }
             } else {
               localPlayer.velSpeed = 0;
+              localPlayer.walkFrame = 0;
               localPlayer.bobOffset = 0;
             }
           } else {
             localPlayer.velSpeed = 0;
+            localPlayer.walkFrame = 0;
             localPlayer.bobOffset = 0;
           }
 
           if (localPlayer.y <= activeFinishY) {
             localPlayer.survived = true;
             localPlayer.velSpeed = 0;
+            localPlayer.walkFrame = 0;
             localPlayer.bobOffset = 0;
             localPlayer.facing = 'down';
             feedbackFlash = 'green';
@@ -287,6 +309,7 @@ export function createRedLightModule() {
           }
         } else {
           localPlayer.velSpeed = 0;
+          localPlayer.walkFrame = 0;
           localPlayer.bobOffset = 0;
         }
 
@@ -342,6 +365,7 @@ export function createRedLightModule() {
 
           if (lightPhase === 'red' && redElapsedSec >= p.reactionDelay) {
             p.velSpeed = 0;
+            p.walkFrame = 0;
             p.bobOffset = 0;
             continue;
           }
@@ -356,12 +380,14 @@ export function createRedLightModule() {
           const stepDist = Math.hypot(dx, dy);
           p.velSpeed = stepDist / aiDt;
           p.moveDist += stepDist;
-          p.bobOffset = Math.floor(p.moveDist / 10) % 2 === 0 ? 0 : -2;
+          p.walkFrame = Math.floor(p.moveDist / WALK_FRAME_DIST_PX) % 4;
+          p.bobOffset = 0;
           p.facing = velocityToFacing(dx, dy, 'up');
 
           if (p.y <= activeFinishY) {
             p.survived = true;
             p.velSpeed = 0;
+            p.walkFrame = 0;
             p.bobOffset = 0;
             p.facing = 'down';
           } else if (redCheck && p.velSpeed > 6) {
@@ -395,6 +421,15 @@ export function createRedLightModule() {
 
     render(ctx, camera) {
       const { camLeft, camTop, viewWorldW, viewWorldH, zoom } = camera;
+      const t = ctxArena?.tunables || getTunables();
+      const startY = Math.min((t.worldSize ?? 2400) - 160, t.startLineY ?? 2060);
+      if (startY >= camTop - 40 && startY <= camTop + viewWorldH + 40) {
+        const syLine = Math.round((startY + PLAYER_SIZE - camTop) * zoom);
+        ctx.fillStyle = '#00B86B';
+        ctx.fillRect(0, syLine, Math.round(viewWorldW * zoom), Math.max(2, Math.round(4 * zoom)));
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, syLine - 2, Math.round(viewWorldW * zoom), 2);
+      }
       const dollPositions = roundSpec?.doubleDoll
         ? [
             { x: DOLL_X - 180, y: DOLL_Y },

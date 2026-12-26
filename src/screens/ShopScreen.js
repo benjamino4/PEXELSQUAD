@@ -360,7 +360,7 @@ export function ShopScreen(container, nav, params = {}) {
         cfg.number = item.numberValue || cfg.number;
         cfg.numberCode = item.numberCode || null;
       }
-      renderCharacter(ctx, cfg, 0, 0, 4, { facing: 'down', showNumber: true });
+      renderCharacter(ctx, cfg, 0, 0, 3, { facing: 'down', showNumber: true });
     });
 
     // Paint real baked pixel emote sprite previews
@@ -370,7 +370,7 @@ export function ShopScreen(container, nav, params = {}) {
       if (!item || !ctx) return;
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, cv.width, cv.height);
-      const frame = bakeEmoteFrame(item, Math.min(1, (item.frames?.length || 1) - 1));
+      const frame = bakeEmoteFrame(item, Math.min(1, (item.frames?.length || 1) - 1), GameState.character, 'down');
       if (frame) {
         ctx.drawImage(frame, 0, 0, cv.width, cv.height);
       }

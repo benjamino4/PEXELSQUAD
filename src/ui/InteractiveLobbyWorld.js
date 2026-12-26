@@ -16,19 +16,41 @@ import { EMOTES, getEmoteById } from '../data/emotes.js';
 import { getPlateStyleMeta } from '../data/numbers.js';
 import {
   formatPlayerNumber,
-  getScaledCharacterSprite,
+  getScaledIdleSprite,
+  getScaledWalkSprite,
   randomizeCharacter,
   validateCharacterConfig,
 } from '../engine/CharacterEngine.js';
 import {
   createEmotePlayer,
-  drawEmoteSpriteOverlay,
-  MAX_CONCURRENT_EMOTES,
+  drawEmoteOnCharacter,
 } from '../engine/EmotePlayer.js';
+import { getExtRules } from '../admin/AdminRules.js';
 import { GameState } from '../state/GameState.js';
 import { Inventory } from '../state/Inventory.js';
 import { createJoystick } from './Joystick.js';
 import { showToast } from './Toast.js';
+
+function isPostersHiddenByPlayer() {
+  try {
+    return window.localStorage.getItem('pixel_squid_hide_posters') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const PEDESTAL_SLOTS = [
+  [120, 310], [300, 290], [480, 310],
+  [120, 500], [300, 596], [480, 500],
+];
+
+const POSTER_SLOTS = [
+  { x: 42, y: 184, w: 96, h: 64 },
+  { x: 462, y: 184, w: 96, h: 64 },
+  { x: 42, y: 368, w: 96, h: 64 },
+  { x: 462, y: 368, w: 96, h: 64 },
+  { x: 252, y: 180, w: 96, h: 52 },
+];
 
 export const LOBBY_WORLD_W = 600;
 export const LOBBY_WORLD_H = 800;
@@ -39,9 +61,10 @@ export const LOBBY_FLOOR_BOUNDS = {
   maxY: LOBBY_WORLD_H - 96,
 };
 
-const SPRITE_WORLD_SIZE = 48; // 12 * 4 = 48px
-const SIM_TICK_MS = 100; // 10Hz simulation & emote throttle
+const SPRITE_WORLD_SIZE = 48; // 16 * 3 = 48px
+const SIM_TICK_MS = 100; // 10Hz emote & AI throttle
 const MAX_VISIBLE_ACTORS = 26;
+const MAX_TRAIL_PARTICLES = 60;
 const PLAYER_SPEED = 165; // logical px/sec
 
 export function clampLobbyPos(x, y) {
@@ -159,6 +182,20 @@ function buildLobbyRoomBuffer() {
   ctx.fillRect(LOBBY_WORLD_W - 28, 20, 8, LOBBY_WORLD_H - 40);
   ctx.fillRect(20, LOBBY_WORLD_H - 48, LOBBY_WORLD_W - 40, 8);
 
+  // Side wall pipes & cables
+  ctx.fillStyle = '#253147';
+  ctx.fillRect(28, 152, 8, LOBBY_WORLD_H - 200);
+  ctx.fillRect(LOBBY_WORLD_W - 36, 152, 8, LOBBY_WORLD_H - 200);
+  ctx.fillStyle = '#0B0E14';
+  for (let py = 180; py < LOBBY_WORLD_H - 60; py += 52) {
+    ctx.fillRect(28, py, 12, 6);
+    ctx.fillRect(LOBBY_WORLD_W - 40, py, 12, 6);
+  }
+  ctx.fillStyle = '#FF2D7A';
+  ctx.fillRect(38, 152, 2, LOBBY_WORLD_H - 200);
+  ctx.fillStyle = '#00E5FF';
+  ctx.fillRect(LOBBY_WORLD_W - 40, 152, 2, LOBBY_WORLD_H - 200);
+
   // Corner pillars
   const pillars = [
     [20, 20],
@@ -175,15 +212,28 @@ function buildLobbyRoomBuffer() {
     ctx.fillRect(px + 2, py + 12, 16, 22);
   }
 
-  // Spawn mat in bottom-center
+  // Exit Gate ("ARENA ->") on top-right wall
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(466, 128, 102, 26);
+  ctx.fillStyle = '#00B86B';
+  ctx.fillRect(470, 132, 94, 22);
   ctx.fillStyle = '#0B0E14';
-  ctx.fillRect(236, 560, 128, 72);
+  ctx.fillRect(474, 136, 86, 16);
   ctx.fillStyle = '#00B86B';
-  ctx.fillRect(240, 564, 120, 64);
-  ctx.fillStyle = '#12161E';
-  ctx.fillRect(246, 570, 108, 52);
-  ctx.fillStyle = '#00B86B';
-  ctx.fillRect(294, 588, 12, 16);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 9px "Press Start 2P", monospace';
+  ctx.fillText('ARENA →', 517, 148);
+
+  // 6 Spawn Pedestals (base pads baked into static room buffer)
+  for (let i = 0; i < PEDESTAL_SLOTS.length; i++) {
+    const [sx, sy] = PEDESTAL_SLOTS[i];
+    ctx.fillStyle = '#0B0E14';
+    ctx.fillRect(sx - 34, sy - 20, 68, 40);
+    ctx.fillStyle = i === 4 ? '#00B86B' : '#2D3A54';
+    ctx.fillRect(sx - 30, sy - 16, 60, 32);
+    ctx.fillStyle = '#12161E';
+    ctx.fillRect(sx - 24, sy - 10, 48, 20);
+  }
 
   return buf;
 }
@@ -238,6 +288,23 @@ export function createInteractiveLobbyWorld({
   let simAccMs = 0;
   let rafId = null;
 
+  const trailParticles = [];
+  // Max 12 floating pixel dust motes (zero GC)
+  const dustMotes = Array.from({ length: 12 }, (_, i) => ({
+    x: 60 + ((i * 47) % (LOBBY_WORLD_W - 120)),
+    y: 180 + ((i * 83) % (LOBBY_WORLD_H - 260)),
+    vy: 6 + (i % 3) * 3,
+    phase: i * 1.1,
+  }));
+
+  function pushTrailParticle(x, y, color) {
+    if (!color) return;
+    trailParticles.push({ x: Math.round(x), y: Math.round(y), color, life: 0.45, maxLife: 0.45 });
+    if (trailParticles.length > MAX_TRAIL_PARTICLES) {
+      trailParticles.shift();
+    }
+  }
+
   // Initialize local actor
   const localActor = {
     id: 'local',
@@ -248,6 +315,11 @@ export function createInteractiveLobbyWorld({
     facing: 'down',
     vx: 0,
     vy: 0,
+    moveDist: 0,
+    lastTrailDist: 0,
+    walkFrame: 0,
+    moving: false,
+    animSeed: 0,
     popTimer: 0.45,
     idleMs: 0,
     config: Inventory.applyEquippedToCharacter(GameState.character),
@@ -271,18 +343,25 @@ export function createInteractiveLobbyWorld({
     if (actors.some((a) => a.id === id)) return;
     if (actors.length >= MAX_VISIBLE_ACTORS) return;
 
-    const x = LOBBY_FLOOR_BOUNDS.minX + 24 + Math.random() * (LOBBY_FLOOR_BOUNDS.maxX - LOBBY_FLOOR_BOUNDS.minX - 48);
-    const y = LOBBY_FLOOR_BOUNDS.minY + 18 + Math.random() * (LOBBY_FLOOR_BOUNDS.maxY - LOBBY_FLOOR_BOUNDS.minY - 120);
+    const pad = PEDESTAL_SLOTS[actors.length % PEDESTAL_SLOTS.length];
+    const x = pad[0] + (Math.random() - 0.5) * 36;
+    const y = pad[1] + (Math.random() - 0.5) * 24;
     const actor = {
       id,
       name: entry.name || DEFAULT_AI_NAMES[actors.length % DEFAULT_AI_NAMES.length],
       isLocal: false,
       x,
       y,
+      spawnPad: pad,
       facing: ['down', 'left', 'right', 'up'][Math.floor(Math.random() * 4)],
       vx: 0,
       vy: 0,
-      popTimer: 0.55,
+      moveDist: 0,
+      lastTrailDist: 0,
+      walkFrame: 0,
+      moving: false,
+      animSeed: Math.floor(Math.random() * 5000),
+      popTimer: 0.65,
       idleMs: Math.random() * 1000,
       config: entry.config ? validateCharacterConfig(entry.config) : makeAiConfig(actors.length * 9173 + Date.now()),
       bannerColor: entry.bannerColor || '#1A1F2C',
@@ -344,18 +423,30 @@ export function createInteractiveLobbyWorld({
     const moving = Math.hypot(dx, dy) > 0.08;
 
     if (moving && transitionProgress < 0) {
+      const prevX = localActor.x;
+      const prevY = localActor.y;
       const nextPos = clampLobbyPos(localActor.x + dx * PLAYER_SPEED * dtSec, localActor.y + dy * PLAYER_SPEED * dtSec);
       localActor.x = nextPos.x;
       localActor.y = nextPos.y;
+      const moved = Math.hypot(localActor.x - prevX, localActor.y - prevY);
+      localActor.moveDist += moved;
+      localActor.walkFrame = Math.floor(localActor.moveDist / 6) % 4;
+      localActor.moving = moved > 0.2;
       localActor.idleMs = 0;
       if (Math.abs(dx) > Math.abs(dy)) {
         localActor.facing = dx < 0 ? 'left' : 'right';
       } else {
         localActor.facing = dy < 0 ? 'up' : 'down';
       }
+      if (moved > 0.2 && localActor.moveDist - localActor.lastTrailDist >= 12) {
+        localActor.lastTrailDist = localActor.moveDist;
+        pushTrailParticle(prevX + (Math.random() - 0.5) * 8, prevY - 2, localActor.config?.trail || '#FFD700');
+      }
       // Cancel emote immediately when moving
       emotePlayer.cancelOnMoveOrRoundStart('local');
     } else {
+      localActor.moving = false;
+      localActor.walkFrame = 0;
       localActor.idleMs += dtSec * 1000;
       if (localActor.idleMs >= 900 && !emotePlayer.getActiveEntry('local', wallNow)) {
         playLocalIdleWaiting(wallNow);
@@ -377,17 +468,30 @@ export function createInteractiveLobbyWorld({
         const dist = Math.hypot(tx, ty);
         if (dist < 10) {
           a.wanderTarget = null;
+          a.moving = false;
+          a.walkFrame = 0;
           a.waitTimer = 1.6 + Math.random() * 2.8;
         } else {
+          const prevX = a.x;
+          const prevY = a.y;
           const spd = 48;
           const step = Math.min(dist, spd * dtSec);
           a.x += (tx / dist) * step;
           a.y += (ty / dist) * step;
+          a.moveDist += step;
+          a.walkFrame = Math.floor(a.moveDist / 6) % 4;
+          a.moving = true;
           if (Math.abs(tx) > Math.abs(ty)) a.facing = tx < 0 ? 'left' : 'right';
           else a.facing = ty < 0 ? 'up' : 'down';
+          if (a.moveDist - a.lastTrailDist >= 18) {
+            a.lastTrailDist = a.moveDist;
+            pushTrailParticle(prevX, prevY - 2, a.config?.trail || '#FFD700');
+          }
           emotePlayer.cancelOnMoveOrRoundStart(a.id);
         }
       } else {
+        a.moving = false;
+        a.walkFrame = 0;
         a.waitTimer -= dtSec;
         if (a.waitTimer <= 0) {
           a.wanderTarget = {
@@ -405,6 +509,14 @@ export function createInteractiveLobbyWorld({
         }
       }
     }
+
+    // Age out trail particles
+    for (let i = trailParticles.length - 1; i >= 0; i--) {
+      trailParticles[i].life -= dtSec;
+      if (trailParticles[i].life <= 0) {
+        trailParticles.splice(i, 1);
+      }
+    }
   }
 
   function drawSign() {
@@ -418,25 +530,96 @@ export function createInteractiveLobbyWorld({
 
     // Pixel board
     ctx.fillStyle = '#000000';
-    ctx.fillRect(114, 34, 372, 92);
+    ctx.fillRect(114, 30, 372, 102);
     ctx.fillStyle = '#12161E';
-    ctx.fillRect(118, 38, 364, 84);
+    ctx.fillRect(118, 34, 364, 94);
     ctx.fillStyle = cdColor;
-    ctx.fillRect(118, 38, 364, 6);
-    ctx.fillRect(118, 116, 364, 6);
+    ctx.fillRect(118, 34, 364, 5);
+    ctx.fillRect(118, 123, 364, 5);
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 16px "Press Start 2P", monospace';
+    ctx.font = 'bold 14px "Press Start 2P", monospace';
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(String(title).slice(0, 18).toUpperCase(), LOBBY_WORLD_W / 2, 68);
+    ctx.fillText(String(title).slice(0, 18).toUpperCase(), LOBBY_WORLD_W / 2, 60);
 
-    ctx.font = 'bold 12px "Press Start 2P", monospace';
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
     ctx.fillStyle = cdColor;
     const cdText = `00:${String(Math.max(0, Math.floor(secondsLeft))).padStart(2, '0')}`;
-    ctx.fillText(`${String(subtitle).slice(0, 10).toUpperCase()} · ${cdText}`, LOBBY_WORLD_W / 2, 92);
+    ctx.fillText(`${String(subtitle).slice(0, 10).toUpperCase()} · ${cdText}`, LOBBY_WORLD_W / 2, 80);
 
-    ctx.fillStyle = '#8F9BBF';
-    ctx.fillText(`PLAYERS: ${playerCount} / ${maxPlayers}`, LOBBY_WORLD_W / 2, 110);
+    // Segmented countdown bar on center sign board
+    const segs = 10;
+    const frac = Math.max(0, Math.min(1, secondsLeft / Math.max(1, totalCountdownSec)));
+    const lit = Math.ceil(frac * segs);
+    const sw = 24;
+    const startX = LOBBY_WORLD_W / 2 - (segs * (sw + 3)) / 2;
+    for (let i = 0; i < segs; i++) {
+      ctx.fillStyle = i < lit ? cdColor : '#1E2738';
+      ctx.fillRect(Math.round(startX + i * (sw + 3)), 88, sw, 8);
+    }
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.fillText(`PLAYERS: ${playerCount} / ${maxPlayers}`, LOBBY_WORLD_W / 2, 114);
+  }
+
+  function drawWallPostersAndLamps(nowMs) {
+    if (!ctx) return;
+    const lobbyCfg = getExtRules().lobby;
+    const hideByUser = isPostersHiddenByPlayer() || lobbyCfg.hidePostersDefault;
+
+    // 3 Flickering ceiling lamp light pools (~4Hz)
+    if (lobbyCfg.lampFlicker !== false) {
+      const lampXs = [150, 300, 450];
+      const tick4Hz = Math.floor(nowMs / 250);
+      for (let i = 0; i < lampXs.length; i++) {
+        const flicker = ((tick4Hz + i * 3) % 7 === 0) ? 0.05 : 0.1;
+        ctx.fillStyle = `rgba(255, 224, 102, ${flicker})`;
+        ctx.fillRect(lampXs[i] - 46, 152, 92, 112);
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(lampXs[i] - 10, 146, 20, 4);
+      }
+    }
+
+    // Wall Poster Slots (chunky pixel frames, ~1Hz border blink, rotation interval)
+    if (lobbyCfg.postersEnabled && !hideByUser && Array.isArray(lobbyCfg.posters) && lobbyCfg.posters.length > 0) {
+      const rotSec = Math.max(3, Number(lobbyCfg.posterRotationSec) || 8);
+      const rotOffset = Math.floor(nowMs / (rotSec * 1000)) % lobbyCfg.posters.length;
+      const blinkOn = Math.floor(nowMs / 1000) % 2 === 0;
+      const slotCount = Math.min(POSTER_SLOTS.length, lobbyCfg.posters.length);
+
+      for (let i = 0; i < slotCount; i++) {
+        const slot = POSTER_SLOTS[i];
+        const poster = lobbyCfg.posters[(i + rotOffset) % lobbyCfg.posters.length];
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(slot.x - 3, slot.y - 3, slot.w + 6, slot.h + 6);
+        ctx.fillStyle = '#12161E';
+        ctx.fillRect(slot.x, slot.y, slot.w, slot.h);
+        // 1Hz blink frame border
+        ctx.fillStyle = blinkOn ? (poster.color || '#FFB800') : '#2D3A54';
+        ctx.fillRect(slot.x, slot.y, slot.w, 4);
+        ctx.fillRect(slot.x, slot.y + slot.h - 4, slot.w, 4);
+        ctx.fillRect(slot.x, slot.y, 3, slot.h);
+        ctx.fillRect(slot.x + slot.w - 3, slot.y, 3, slot.h);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 6px "Press Start 2P", monospace';
+        ctx.fillText(String(poster.title || '').slice(0, 14), slot.x + slot.w / 2, slot.y + 22);
+        ctx.fillStyle = poster.color || '#FFB800';
+        ctx.font = 'bold 5px "Press Start 2P", monospace';
+        ctx.fillText(String(poster.tagline || '').slice(0, 16), slot.x + slot.w / 2, slot.y + 38);
+      }
+    }
+
+    // 12 gentle pixel dust motes
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    for (let i = 0; i < dustMotes.length; i++) {
+      const m = dustMotes[i];
+      const mx = Math.round(m.x + Math.sin(nowMs * 0.001 + m.phase) * 10);
+      const my = Math.round(180 + ((m.y + (nowMs * 0.008 * (m.vy / 6))) % (LOBBY_WORLD_H - 260)));
+      ctx.fillRect(mx, my, 2, 2);
+    }
   }
 
   function drawActor(a, nowMs) {
@@ -448,15 +631,13 @@ export function createInteractiveLobbyWorld({
     const popScale = a.popTimer > 0 ? Math.max(0.2, 1 - a.popTimer * 0.8 + Math.sin(a.popTimer * 18) * 0.25) : 1;
     const size = Math.round(SPRITE_WORLD_SIZE * popScale);
     const activeEmote = emotePlayer.getActiveEntry(a.id, wallNow);
-    const pose = activeEmote?.frame || null;
-    const facing = pose?.facing || a.facing;
-    const drawX = Math.round(a.x - size / 2 + (pose?.dx || 0) * 3);
-    const drawY = Math.round(a.y - size + (pose?.dy || 0) * 3);
+    const drawX = Math.round(a.x - size / 2);
+    const drawY = Math.round(a.y - size);
 
     // Pixel shadow under feet
     ctx.fillStyle = '#000000';
     ctx.globalAlpha = 0.45;
-    ctx.fillRect(Math.round(a.x - size * 0.38), Math.round(a.y - 4), Math.round(size * 0.76), 8);
+    ctx.fillRect(Math.round(a.x - size * 0.32), Math.round(a.y - 4), Math.round(size * 0.64), 6);
     ctx.globalAlpha = 1;
 
     // Live spawn pixel ring pop effect
@@ -468,23 +649,28 @@ export function createInteractiveLobbyWorld({
       ctx.fillRect(Math.round(a.x + ringSize / 2 - 4), Math.round(a.y - 8 - ringSize * 0.35), 4, Math.round(ringSize * 0.35));
     }
 
-    // Draw CharacterEngine sprite with pose transform
-    const sprite = getScaledCharacterSprite(a.config, facing, SPRITE_WORLD_SIZE);
-    if (sprite) {
-      ctx.save();
-      const cx = drawX + size / 2;
-      const cy = drawY + size / 2;
-      ctx.translate(cx, cy);
-      if (pose?.tiltDeg) ctx.rotate((pose.tiltDeg * Math.PI) / 180);
-      if (pose?.squash && pose.squash !== 1) ctx.scale(1 / pose.squash, pose.squash);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
-      ctx.restore();
-    }
-
-    // Draw real baked pixel emote overlay (never text words!)
+    // Draw pre-baked 16x16 sprite (on-body emote, 4-frame walk, or 2-frame idle bob + blink)
+    ctx.imageSmoothingEnabled = false;
     if (activeEmote && (!Inventory.isHideEmotes() || a.isLocal)) {
-      drawEmoteSpriteOverlay(ctx, a.x, drawY, size, activeEmote.emote, activeEmote.elapsedMs);
+      drawEmoteOnCharacter(
+        ctx,
+        drawX,
+        drawY,
+        size,
+        a.config,
+        a.facing,
+        activeEmote.emote,
+        activeEmote.elapsedMs
+      );
+    } else if (a.moving) {
+      const sprite = getScaledWalkSprite(a.config, a.facing, a.walkFrame || 0, SPRITE_WORLD_SIZE);
+      if (sprite) ctx.drawImage(sprite, drawX, drawY, size, size);
+    } else {
+      const seed = a.animSeed || 0;
+      const idleFrame = Math.floor((nowMs + seed) / 520) % 2;
+      const blink = ((nowMs + seed) % 3400) > 3240;
+      const sprite = getScaledIdleSprite(a.config, a.facing, idleFrame, blink, SPRITE_WORLD_SIZE);
+      if (sprite) ctx.drawImage(sprite, drawX, drawY, size, size);
     }
 
     // Local player crisp pixel marker & plate tag below feet
@@ -521,7 +707,18 @@ export function createInteractiveLobbyWorld({
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(roomBuffer, 0, 0);
+    drawWallPostersAndLamps(nowMs);
     drawSign();
+
+    // Draw pixel foot-trail particles behind actors
+    for (let i = 0; i < trailParticles.length; i++) {
+      const tp = trailParticles[i];
+      ctx.globalAlpha = Math.max(0, tp.life / tp.maxLife) * 0.8;
+      ctx.fillStyle = tp.color;
+      const ps = tp.life > 0.2 ? 4 : 3;
+      ctx.fillRect(tp.x - 2, tp.y - 2, ps, ps);
+    }
+    ctx.globalAlpha = 1;
 
     // Sort actors by Y depth so front sprites overlap naturally
     const sorted = actors.slice().sort((a, b) => a.y - b.y);

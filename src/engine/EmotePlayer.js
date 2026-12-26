@@ -1,19 +1,25 @@
 /**
- * EmotePlayer.js — Real multi-frame pixel emote sprite baker & playback engine.
+ * EmotePlayer.js — Real multi-frame ON-BODY pixel emote sprite baker & playback engine.
  *
- * ZERO text-only emotes: bakes each emote's 16x16 pixel rect frames into offscreen
- * canvases cached by `spriteSheetKey_frameIdx`.
+ * Pre-bakes full 16x16 (32x32 subpixel) character sprite frames per
+ * (characterConfig + facing + emoteId + frameIdx) so ZERO floating icons appear
+ * above heads and ZERO per-frame fillRect calls run on low-end devices.
  *
  * Rules:
  *   - Waiting: loops while idle in lobby ONLY (cancelled on move or round start)
  *   - Victory: plays once (~1.2s) on Result, then idles
- *   - Elimination: plays once on Death Card
+ *   - Elimination: plays once on Death Card / 1s arena death
  *   - Taunt / GG / Spectator: plays once (~1.5s) with 5s cooldown
  *   - Max 10 concurrent emote renders, throttled to 10Hz
  *   - Hide-emotes accessibility toggle hides other players' emotes (own still shows)
  */
 
+import { DEFAULT_CHARACTER } from '../config/palette.js';
 import { getEmoteById } from '../data/emotes.js';
+import {
+  bakeCharacterSprite,
+  getSpriteCacheKey,
+} from './CharacterEngine.js';
 import { Inventory } from '../state/Inventory.js';
 
 export const MAX_CONCURRENT_EMOTES = 10;
@@ -36,37 +42,29 @@ export function getEmoteFrameIndex(emote, elapsedMs) {
 
 export function getEmoteFrameAt(emote, elapsedMs) {
   if (!emote || !Array.isArray(emote.frames) || emote.frames.length === 0) {
-    return { dx: 0, dy: 0, facing: 'down', tiltDeg: 0, squash: 1, rects: [] };
+    return { headDx: 0, headDy: 0, torsoDx: 0, torsoDy: 0, leftArm: 'down', rightArm: 'down', legs: 'stand' };
   }
   const idx = getEmoteFrameIndex(emote, elapsedMs);
   return emote.frames[idx];
 }
 
 /**
- * Bakes a single 16x16 pixel frame descriptor into an offscreen canvas (cached).
+ * Bakes a full 16x16 (32x32 subpixel) character sprite posing the given emote frame.
+ * Cached by (characterConfig + facing + spriteSheetKey + frameIdx).
  */
-export function bakeEmoteFrame(emote, frameIdx = 0) {
+export function bakeEmoteFrame(emote, frameIdx = 0, rawConfig = DEFAULT_CHARACTER, facing = 'down') {
   if (typeof document === 'undefined' || !emote) return null;
   const safeIdx = Math.max(0, Math.min((emote.frames?.length || 1) - 1, frameIdx));
-  const key = `${emote.spriteSheetKey || emote.id}_${safeIdx}`;
-  if (bakedFrameCache.has(key)) return bakedFrameCache.get(key);
+  const pose = emote.frames?.[safeIdx] || null;
+  const cfg = rawConfig || DEFAULT_CHARACTER;
+  const effectiveFacing = pose?.facingOverride || facing || 'down';
+  const key = `${getSpriteCacheKey(cfg, effectiveFacing, false, pose)}__${emote.spriteSheetKey || emote.id}_${safeIdx}`;
 
-  const cv = document.createElement('canvas');
-  cv.width = 16;
-  cv.height = 16;
-  const ctx = cv.getContext('2d');
-  if (ctx) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, 16, 16);
-    const frame = emote.frames?.[safeIdx];
-    const rects = Array.isArray(frame?.rects) ? frame.rects : [];
-    for (let i = 0; i < rects.length; i++) {
-      const [x, y, w, h, color] = rects[i];
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, w, h);
-    }
+  if (bakedFrameCache.has(key)) return bakedFrameCache.get(key);
+  const cv = bakeCharacterSprite(cfg, effectiveFacing, false, pose);
+  if (cv) {
+    bakedFrameCache.set(key, cv);
   }
-  bakedFrameCache.set(key, cv);
   return cv;
 }
 
@@ -79,31 +77,27 @@ export function getEmoteFrameCacheSize() {
 }
 
 /**
- * Draws a pre-baked 16x16 pixel emote sprite anchored to the character sprite.
- * Never renders text words!
+ * Draws the pre-baked ON-BODY emote frame directly at the character's position.
+ * No detached icons or text labels floating above the head!
  */
-export function drawEmoteSpriteOverlay(ctx, centerX, charTopY, charSize, emote, elapsedMs) {
-  if (!ctx || !emote || !Array.isArray(emote.frames) || emote.frames.length === 0) return;
+export function drawEmoteOnCharacter(ctx, drawX, drawY, drawSize, config, facing, emote, elapsedMs) {
+  if (!ctx || !emote || !Array.isArray(emote.frames) || emote.frames.length === 0) return false;
   const frameIdx = getEmoteFrameIndex(emote, elapsedMs);
-  const sprite = bakeEmoteFrame(emote, frameIdx);
-  if (!sprite) return;
-
-  const drawSize = Math.max(18, Math.round(charSize * 0.72));
-  let ox = Math.round(centerX - drawSize / 2);
-  let oy = Math.round(charTopY - drawSize * 0.78);
-
-  if (emote.anchor === 'side') {
-    ox = Math.round(centerX + charSize * 0.1);
-    oy = Math.round(charTopY - drawSize * 0.15);
-  } else if (emote.anchor === 'around') {
-    ox = Math.round(centerX - drawSize / 2);
-    oy = Math.round(charTopY + (charSize - drawSize) / 2);
-  }
+  const sprite = bakeEmoteFrame(emote, frameIdx, config, facing);
+  if (!sprite) return false;
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(sprite, ox, Math.max(1, oy), drawSize, drawSize);
+  ctx.drawImage(sprite, Math.round(drawX), Math.round(drawY), Math.round(drawSize), Math.round(drawSize));
   ctx.restore();
+  return true;
+}
+
+/**
+ * Legacy helper kept as a no-op / on-body fallback so no floating icons are ever drawn.
+ */
+export function drawEmoteSpriteOverlay() {
+  // Intentionally removed: emotes are now rendered directly on the character sprite body.
 }
 
 /**

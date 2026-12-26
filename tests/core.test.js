@@ -18,10 +18,15 @@ import {
 import {
   buildCharacterPixels,
   clampPlayerNumber,
+  FALL_POSES,
   formatPlayerNumber,
   getSpriteCacheKey,
+  GRID_SIZE,
+  IDLE_POSES,
+  OUTLINE_COLOR,
   randomizeCharacter,
   validateCharacterConfig,
+  WALK_POSES,
 } from '../src/engine/CharacterEngine.js';
 import {
   clampSpeed,
@@ -75,22 +80,49 @@ function makeSeededRng(seed = 424242) {
   };
 }
 
-test('CharacterEngine builds 12x12 pixels with 4-way facing eye rules & deterministic cache keys', () => {
+test('CharacterEngine builds 16x16 pixels with 4-way facing eyes, outline, blink, walk, idle, fall & jacket', () => {
+  assert.equal(GRID_SIZE, 16);
   assert.equal(formatPlayerNumber(clampPlayerNumber(7)), '07');
   assert.equal(clampPlayerNumber(999), 99);
 
   const down = buildCharacterPixels(DEFAULT_CHARACTER, false, 'down');
+  const blink = buildCharacterPixels(DEFAULT_CHARACTER, true, 'down');
   const up = buildCharacterPixels(DEFAULT_CHARACTER, false, 'up');
   const left = buildCharacterPixels(DEFAULT_CHARACTER, false, 'left');
   const right = buildCharacterPixels(DEFAULT_CHARACTER, false, 'right');
 
-  const hasEyeAt = (cells, col) =>
-    cells.some((c) => c.row === 3 && c.col === col && c.color === '#0B0E14');
+  const hasEyeAt = (cells, col, row = 3) =>
+    cells.some((c) => c.row === row && c.col === col && c.color === '#0B0E14');
 
-  assert.equal(hasEyeAt(down, 4) && hasEyeAt(down, 7), true);
-  assert.equal(hasEyeAt(up, 4) || hasEyeAt(up, 7), false);
-  assert.equal(hasEyeAt(left, 3) && hasEyeAt(left, 6), true);
-  assert.equal(hasEyeAt(right, 5) && hasEyeAt(right, 8), true);
+  assert.equal(hasEyeAt(down, 6) && hasEyeAt(down, 9), true);
+  assert.equal(hasEyeAt(blink, 6, 3) && hasEyeAt(blink, 9, 3), false);
+  assert.equal(hasEyeAt(up, 6) || hasEyeAt(up, 9), false);
+  assert.equal(hasEyeAt(left, 5) && hasEyeAt(left, 8), true);
+  assert.equal(hasEyeAt(right, 7) && hasEyeAt(right, 10), true);
+
+  // 1px darker silhouette outline is baked into sprite pixels
+  assert.equal(down.some((c) => c.color === OUTLINE_COLOR), true);
+
+  // 4-frame walk cycle, 2-frame idle breathing, 3-stage fall
+  assert.equal(WALK_POSES.length, 4);
+  assert.equal(IDLE_POSES.length, 2);
+  assert.equal(FALL_POSES.length, 3);
+  const walk1 = buildCharacterPixels(DEFAULT_CHARACTER, false, 'down', WALK_POSES[1]);
+  const walk3 = buildCharacterPixels(DEFAULT_CHARACTER, false, 'down', WALK_POSES[3]);
+  assert.notDeepEqual(walk1, walk3);
+
+  const fall3 = buildCharacterPixels(DEFAULT_CHARACTER, false, 'down', FALL_POSES[2]);
+  assert.ok(fall3.length > 0);
+
+  // Jacket validation
+  const withJacket = validateCharacterConfig({ ...DEFAULT_CHARACTER, jacket: 'bomber' });
+  assert.equal(withJacket.jacket, 'bomber');
+  const badJacket = validateCharacterConfig({ ...DEFAULT_CHARACTER, jacket: 'spacesuit' });
+  assert.equal(badJacket.jacket, 'none');
+  assert.notEqual(
+    getSpriteCacheKey(DEFAULT_CHARACTER, 'down'),
+    getSpriteCacheKey(withJacket, 'down')
+  );
 
   assert.notEqual(
     getSpriteCacheKey(DEFAULT_CHARACTER, 'down'),

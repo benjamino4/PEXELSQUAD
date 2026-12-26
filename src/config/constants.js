@@ -10,9 +10,10 @@ export const DOLL_X = 1200;
 export const DOLL_Y = 120;
 
 export const MAX_PLAYERS = 500;
-export const PLAYER_SPRITE_GRID = 12;
-export const PLAYER_WORLD_SCALE = 3; // 12 * 3 = 36 world px
+export const PLAYER_SPRITE_GRID = 16;
+export const PLAYER_WORLD_SCALE = 2; // 16 * 2 = 32 world px (1:1 with baked 32x32)
 export const PLAYER_SIZE = PLAYER_SPRITE_GRID * PLAYER_WORLD_SCALE;
+export const WALK_FRAME_DIST_PX = 5; // switch walk frame every 5px moved
 export const LOCAL_SPAWN_X = 1200;
 export const LOCAL_SPAWN_Y = 1680;
 

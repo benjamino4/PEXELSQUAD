@@ -154,7 +154,7 @@ export function ResultScreen(container, nav, params = {}) {
           : Inventory.getEquippedId('emote_elimination') || 'emote_elim_fall';
         const em = getEmoteById(emId);
         stopEmote = startEmotePreviewLoop(av, () => GameState.character, em, {
-          scale: 6,
+          scale: 5,
           showNumber: true,
           glowColor: () => Inventory.getPrimarySetGlowColor(),
         });

@@ -21,6 +21,7 @@ export const COLORS = {
 export const HAIR_STYLES = ['none', 'short', 'long', 'spiky', 'afro', 'bald'];
 export const MASK_TYPES = [null, 'triangle', 'circle', 'square'];
 export const ACCESSORY_TYPES = ['none', 'hat', 'glasses', 'backpack', 'crown'];
+export const JACKET_TYPES = ['none', 'vest', 'hoodie', 'bomber', 'gold_trim'];
 export const FACING_DIRECTIONS = ['down', 'up', 'left', 'right'];
 
 export const PALETTE = {
@@ -76,6 +77,7 @@ export const DEFAULT_CHARACTER = {
   shoes: '#FFFFFF',
   mask: null,
   accessory: 'none',
+  jacket: 'none',
   trail: '#FFD700',
 };
 

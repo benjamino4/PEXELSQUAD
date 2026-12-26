@@ -159,7 +159,7 @@ export function openShareSheet(tournament) {
 
   const miniAv = modalRoot.querySelector('#shareMiniAvatar')?.getContext('2d');
   if (miniAv) {
-    renderCharacter(miniAv, GameState.character, 0, 0, 4, { facing: 'down', showNumber: true });
+    renderCharacter(miniAv, GameState.character, 0, 0, 3, { facing: 'down', showNumber: true });
   }
   const qrCanvas = modalRoot.querySelector('#shareQrCanvas');
   if (qrCanvas) drawPixelQrMatrix(qrCanvas, fullLink);

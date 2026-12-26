@@ -173,3 +173,296 @@
   font-size: 7px;
   text-transform: uppercase;
 }
+
+/* ── InlineButtonPanel (Admin Bot Panel) ─────────────────────────────────── */
+
+.ibp-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ibp-gap-b {
+  margin-bottom: 10px;
+}
+
+.ibp-gap-t {
+  margin-top: 10px;
+}
+
+.ibp-note {
+  font-size: 7px;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+
+.ibp-breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  background: #0b0e14;
+  border: 2px solid #000000;
+  box-shadow: 2px 2px 0 #000000;
+  padding: 6px;
+}
+
+.ibp-back-btn {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 7px;
+  flex-shrink: 0;
+}
+
+.ibp-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: 7px;
+}
+
+.ibp-crumb {
+  color: #8f9bbf;
+}
+
+.ibp-crumb.is-current {
+  color: #ffb800;
+}
+
+.ibp-sep {
+  color: #475569;
+}
+
+.ibp-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.ibp-grid--1 {
+  grid-template-columns: 1fr;
+}
+
+.ibp-grid--2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ibp-action-btn {
+  min-height: 48px;
+  padding: 8px 6px;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  font-size: 7px;
+}
+
+.ibp-action-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.ibp-action-sub {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  opacity: 0.8;
+}
+
+.ibp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ibp-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #12161e;
+  border: 2px solid #000000;
+}
+
+.ibp-row {
+  background: #0b0e14;
+  border: 2px solid #000000;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ibp-row--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ibp-row--readonly {
+  background: #101520;
+}
+
+.ibp-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ibp-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ibp-row-label {
+  font-family: var(--font-display);
+  font-size: 7px;
+  color: #ffffff;
+}
+
+.ibp-row-meta {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: #8f9bbf;
+}
+
+.ibp-stepper {
+  display: grid;
+  grid-template-columns: 74px 1fr 74px;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.ibp-step-btn {
+  min-height: 44px;
+  font-size: 8px;
+  padding: 4px;
+  border-radius: 0;
+}
+
+.ibp-step-val {
+  min-height: 44px;
+  background: #12161e;
+  border: 2px solid #2d3a54;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 9px;
+  color: #ffb800;
+  padding: 4px;
+  text-align: center;
+}
+
+.ibp-toggle-btn {
+  min-height: 44px;
+  min-width: 72px;
+  font-size: 8px;
+  border-radius: 0;
+  flex-shrink: 0;
+}
+
+.ibp-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ibp-opt-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 7px;
+  border-radius: 0;
+  flex: 1 1 auto;
+}
+
+.ibp-readonly-val {
+  font-family: var(--font-display);
+  font-size: 7px;
+  text-align: right;
+}
+
+.ibp-confirm-box {
+  padding: 10px;
+}
+
+.ibp-confirm-msg {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 1.5;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+
+.ibp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ibp-list-item {
+  background: #0b0e14;
+  border: 2px solid #000000;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ibp-list-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ibp-list-title {
+  font-family: var(--font-display);
+  font-size: 7px;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.ibp-list-sub {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: #8f9bbf;
+}
+
+.ibp-list-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ibp-mini-btn {
+  min-height: 44px;
+  min-width: 48px;
+  padding: 4px 8px;
+  font-size: 7px;
+  border-radius: 0;
+}
+
+.ibp-empty {
+  font-size: 7px;
+  padding: 8px;
+  text-align: center;
+}
+
+.ibp-json-box {
+  min-height: 140px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  margin-bottom: 8px;
+}
+

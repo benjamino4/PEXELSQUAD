@@ -454,3 +454,81 @@
   text-align: center;
   gap: 12px;
 }
+
+/* Synchronized 10s Pre-Round Countdown Overlay (All Games) */
+.preround-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: rgba(11, 14, 20, 0.35);
+}
+
+.preround-overlay[hidden] {
+  display: none;
+}
+
+.preround-card {
+  background: #12161E;
+  border: 4px solid #000000;
+  box-shadow: inset 0 0 0 2px #FFB800, 6px 6px 0 #000000;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 220px;
+}
+
+.preround-label {
+  font-family: var(--font-display);
+  font-size: 9px;
+  color: #CBD5E1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.preround-num {
+  font-family: var(--font-display);
+  font-size: 42px;
+  line-height: 1;
+  color: #00B86B;
+  text-shadow: 4px 4px 0 #000000;
+}
+
+.preround-num.is-yellow {
+  color: #FFB800;
+}
+
+.preround-num.is-red {
+  color: #FF2D7A;
+}
+
+.preround-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  width: 180px;
+  height: 10px;
+}
+
+.preround-seg {
+  background: #1E2738;
+  border: 1px solid #000000;
+}
+
+.preround-seg.is-green {
+  background: #00B86B;
+}
+
+.preround-seg.is-yellow {
+  background: #FFB800;
+}
+
+.preround-seg.is-red {
+  background: #FF2D7A;
+}
+

@@ -8,6 +8,7 @@ import {
   ACCESSORY_TYPES,
   FACING_DIRECTIONS,
   HAIR_STYLES,
+  JACKET_TYPES,
   MASK_TYPES,
   PALETTE,
 } from '../config/palette.js';
@@ -15,8 +16,10 @@ import {
   clampPlayerNumber,
   exportCharacterPng,
   formatPlayerNumber,
+  IDLE_POSES,
   randomizeCharacter,
   renderCharacter,
+  WALK_POSES,
 } from '../engine/CharacterEngine.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
@@ -28,6 +31,7 @@ import { showToast } from '../ui/Toast.js';
 export function CustomizeScreen(container, nav) {
   let draft = { ...GameState.character };
   let facing = 'down';
+  let previewMode = 'idle';
   let rafId = null;
 
   const isOwnedSlot = (slot, value) =>
@@ -77,9 +81,11 @@ export function CustomizeScreen(container, nav) {
                 facing === dir ? 'is-active' : ''
               }" data-facing="${dir}" aria-label="Face ${arrows[dir]}">${glyphs[dir]}</button>`;
             }).join('')}
+            <button type="button" class="chip-btn ${previewMode === 'idle' ? 'is-selected' : ''}" data-preview-mode="idle" style="padding:4px 6px;font-size:7px;">IDLE</button>
+            <button type="button" class="chip-btn ${previewMode === 'walk' ? 'is-selected' : ''}" data-preview-mode="walk" style="padding:4px 6px;font-size:7px;">WALK</button>
           </div>
           <div class="mono" style="font-size:8px;color:var(--text-muted);">
-            12X12 · TRAIL <span style="color:${draft.trail};">■</span>
+            16X16 · TRAIL <span style="color:${draft.trail};">■</span>
           </div>
         </div>
       </section>
@@ -198,6 +204,22 @@ export function CustomizeScreen(container, nav) {
 
         <section class="pixel-panel">
           <div class="section-label">
+            <span>JACKET</span>
+            <span class="section-value">${draft.jacket || 'none'}</span>
+          </div>
+          <div class="chip-grid" style="grid-template-columns:repeat(3,1fr);">
+            ${JACKET_TYPES.map((jk) => {
+              const selected = (draft.jacket || 'none') === jk;
+              const label = jk === 'gold_trim' ? 'gold trim' : jk;
+              return `<button type="button" class="chip-btn ${
+                selected ? 'is-selected' : ''
+              }" data-slot="jacket" data-val="${jk}">${label}</button>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <section class="pixel-panel">
+          <div class="section-label">
             <span>SHOES & TRAIL</span>
           </div>
           <div class="swatch-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:8px;">
@@ -266,12 +288,20 @@ export function CustomizeScreen(container, nav) {
       };
     });
 
+    container.querySelectorAll('[data-preview-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        previewMode = btn.dataset.previewMode;
+        TelegramBridge.haptic('light');
+        renderUI();
+      };
+    });
+
     container.querySelectorAll('[data-slot]').forEach((btn) => {
       btn.onclick = () => {
         const slot = btn.dataset.slot;
         const raw = btn.dataset.val;
         const val = slot === 'mask' && raw === 'null' ? null : raw;
-        if (!ensureOwnedPick(slot, val)) return;
+        if (slot !== 'jacket' && !ensureOwnedPick(slot, val)) return;
         draft = { ...draft, [slot]: val };
         TelegramBridge.haptic('light');
         renderUI();
@@ -311,6 +341,7 @@ export function CustomizeScreen(container, nav) {
       }
       candidate.plateStyle = draft.plateStyle || 'plain';
       candidate.numberCode = draft.numberCode || null;
+      candidate.jacket = draft.jacket || 'none';
       draft = candidate;
       TelegramBridge.haptic('light');
       renderUI();
@@ -328,7 +359,7 @@ export function CustomizeScreen(container, nav) {
     container.querySelector('#btnExport').onclick = () => {
       GameState.setCharacter(draft, true);
       Inventory.syncEquippedFromCharacter(draft);
-      exportCharacterPng(draft, 8);
+      exportCharacterPng(draft, 6);
       showToast('Exported 96x96 PNG!', 'gold');
     };
   };
@@ -342,7 +373,11 @@ export function CustomizeScreen(container, nav) {
         const canvas = container.querySelector('#creatorPreview');
         const ctx = canvas?.getContext('2d');
         if (ctx) {
-          const blink = (now % 3000) > 2860;
+          const blink = previewMode === 'idle' && (now % 3000) > 2860;
+          const pose =
+            previewMode === 'walk'
+              ? WALK_POSES[Math.floor(now / 120) % 4]
+              : IDLE_POSES[Math.floor(now / 520) % 2];
           ctx.clearRect(0, 0, 96, 96);
           const setGlow = Inventory.getPrimarySetGlowColor();
           if (setGlow) {
@@ -351,10 +386,11 @@ export function CustomizeScreen(container, nav) {
             ctx.fillRect(4, 6, 88, 84);
             ctx.globalAlpha = 1;
           }
-          renderCharacter(ctx, draft, 0, 0, 8, {
+          renderCharacter(ctx, draft, 0, 0, 6, {
             facing,
             blink,
             showNumber: true,
+            pose,
           });
         }
         rafId = requestAnimationFrame(tick);

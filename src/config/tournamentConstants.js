@@ -70,7 +70,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 60,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double'],
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
   },
   T200_300: {
     id: 'T200_300',
@@ -87,7 +87,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 80,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double'],
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
   },
   T300_400: {
     id: 'T300_400',
@@ -234,6 +234,18 @@ export const TOURNAMENT_GAMES = {
     rhythmQualifyCap: 25,
     accent: '#FFB800',
     iconType: 'trophy',
+  },
+  tug_of_war_classic: {
+    id: 'tug_of_war_classic',
+    moduleId: 'tug_of_war',
+    name: 'Tug of War',
+    shortName: 'Tug of War',
+    durationSec: 95,
+    elimRate: '50%',
+    speedMultiplier: 1.0,
+    mediumOnly: true,
+    accent: '#FF2D7A',
+    iconType: 'bolt',
   },
 };
 

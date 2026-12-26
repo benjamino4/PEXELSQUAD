@@ -178,7 +178,7 @@ export function TournamentResultScreen(container, nav, params = {}) {
             : '';
         div.innerHTML = `
           <div class="lb-rank">#${row.rank}</div>
-          <canvas class="lb-avatar pixelated" width="36" height="36"></canvas>
+          <canvas class="lb-avatar pixelated" width="48" height="48"></canvas>
           <div class="lb-info">
             <div class="lb-name">${escapeHtml(row.name)} ${row.isLocal ? '(YOU)' : ''}</div>
             <div class="lb-sub">${giftLabel ? `GIFTS: ${giftLabel}` : `#${String(row.number || 42).padStart(2, '0')}`}</div>

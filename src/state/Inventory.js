@@ -359,6 +359,15 @@ export const Inventory = {
     next.plateStyle = plateItem?.plateStyle || 'plain';
     next.number = inv.equippedNumber || next.number || 42;
     next.numberCode = inv.equippedNumberCode || null;
+    next.banner = inv.equipped.banner || null;
+    next.emoteSlots = {
+      waiting: inv.equipped.emote_waiting || null,
+      victory: inv.equipped.emote_victory || null,
+      elimination: inv.equipped.emote_elimination || null,
+      taunt: inv.equipped.emote_taunt || null,
+      gg: inv.equipped.emote_gg || null,
+      spectator: inv.equipped.emote_spectator || null,
+    };
     return next;
   },
 
