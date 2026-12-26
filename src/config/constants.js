@@ -1,0 +1,139 @@
+/**
+ * constants.js — Core tuning constants, arena world dimensions, 6-round season
+ * structure, economy rules, and adaptive quality thresholds for PIXEL SQUID.
+ */
+
+export const WORLD_WIDTH = 2400;
+export const WORLD_HEIGHT = 2400;
+export const FINISH_Y = 200;
+export const DOLL_X = 1200;
+export const DOLL_Y = 120;
+
+export const MAX_PLAYERS = 500;
+export const PLAYER_SPRITE_GRID = 12;
+export const PLAYER_WORLD_SCALE = 3; // 12 * 3 = 36 world px
+export const PLAYER_SIZE = PLAYER_SPRITE_GRID * PLAYER_WORLD_SCALE;
+export const LOCAL_SPAWN_X = 1200;
+export const LOCAL_SPAWN_Y = 1680;
+
+export const CROWD_MIN_X = 480;
+export const CROWD_MAX_X = 1920;
+export const CROWD_MIN_Y = 1400;
+export const CROWD_MAX_Y = 2160;
+
+export const MAX_SPEED = 130; // px/sec
+export const SPEED_TOLERANCE = 1.15;
+export const TELEPORT_GUARD_PX = 25;
+export const RED_GRACE_MS = 120;
+export const RED_MOVE_THRESHOLD_PX = 3;
+
+export const AI_TICK_INTERVAL = 0.1; // 10Hz AI simulation tick
+export const AI_WAKE_MARGIN = 300; // sleep outside viewport + 300px
+export const MINIMAP_UPDATE_INTERVAL = 0.2; // 5Hz minimap buffer redraw
+export const INPUT_SAMPLE_INTERVAL = 0.05; // 20Hz anti-cheat packet recording
+export const DEAD_VISIBLE_DURATION = 1.0; // 1s puddle fade
+
+export const MAX_PARTICLES = 120;
+export const PARTICLE_LIFETIME = 0.65;
+
+export const LOW_FPS_THRESHOLD = 35;
+export const HIGH_FPS_THRESHOLD = 55;
+export const LOW_FPS_TRIGGER_SEC = 1.0;
+export const HIGH_FPS_RECOVERY_SEC = 3.0;
+export const LOW_QUALITY_CULL_FACTOR = 0.7;
+
+export const CAMERA_LERP = 0.15;
+export const LOBBY_COUNTDOWN_SEC = 15;
+
+// Economy constants ($CLICK)
+export const STARTING_CLICK = 100;
+export const ENTRY_FEE_CLICK = 10;
+export const DAILY_SPIN_REWARD = 20;
+
+// 6-Round PIXEL SQUID Season progression
+export const SEASON_ROUNDS = [
+  {
+    round: 1,
+    gameId: 'red_light',
+    name: 'Red Light / Green Light',
+    subtitle: 'Round 1 · Warmup Watch',
+    durationSec: 30,
+    speedMultiplier: 1.0,
+    doubleDoll: false,
+    rhythmCueMinMs: 300,
+    rhythmCueMaxMs: 700,
+    rhythmWindowMs: 600,
+    rhythmQualifyCap: 350,
+    expectedSurvivorRatio: 0.68,
+  },
+  {
+    round: 2,
+    gameId: 'rhythm_sprint',
+    name: 'Rhythm Sprint',
+    subtitle: 'Round 2 · Beat Dash (Top 50 Finish)',
+    durationSec: 30,
+    speedMultiplier: 1.0,
+    doubleDoll: false,
+    rhythmCueMinMs: 300,
+    rhythmCueMaxMs: 700,
+    rhythmWindowMs: 600,
+    rhythmQualifyCap: 50,
+    expectedSurvivorRatio: 0.55,
+  },
+  {
+    round: 3,
+    gameId: 'red_light',
+    name: 'Red Light / Green Light',
+    subtitle: 'Round 3 · Faster Sweep',
+    durationSec: 28,
+    speedMultiplier: 1.32,
+    doubleDoll: false,
+    rhythmCueMinMs: 260,
+    rhythmCueMaxMs: 600,
+    rhythmWindowMs: 560,
+    rhythmQualifyCap: 150,
+    expectedSurvivorRatio: 0.52,
+  },
+  {
+    round: 4,
+    gameId: 'rhythm_sprint',
+    name: 'Rhythm Sprint',
+    subtitle: 'Round 4 · Rapid Tempo',
+    durationSec: 26,
+    speedMultiplier: 1.25,
+    doubleDoll: false,
+    rhythmCueMinMs: 250,
+    rhythmCueMaxMs: 520,
+    rhythmWindowMs: 520,
+    rhythmQualifyCap: 50,
+    expectedSurvivorRatio: 0.45,
+  },
+  {
+    round: 5,
+    gameId: 'red_light',
+    name: 'Red Light / Green Light',
+    subtitle: 'Round 5 · Double Doll Ambush',
+    durationSec: 28,
+    speedMultiplier: 1.45,
+    doubleDoll: true,
+    rhythmCueMinMs: 240,
+    rhythmCueMaxMs: 500,
+    rhythmWindowMs: 500,
+    rhythmQualifyCap: 80,
+    expectedSurvivorRatio: 0.4,
+  },
+  {
+    round: 6,
+    gameId: 'rhythm_sprint',
+    name: 'Rhythm Sprint',
+    subtitle: 'Round 6 · Final Sprint (20s)',
+    durationSec: 20,
+    speedMultiplier: 1.35,
+    doubleDoll: false,
+    rhythmCueMinMs: 230,
+    rhythmCueMaxMs: 460,
+    rhythmWindowMs: 480,
+    rhythmQualifyCap: 50,
+    expectedSurvivorRatio: 0.3,
+  },
+];

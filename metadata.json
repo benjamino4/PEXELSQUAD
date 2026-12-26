@@ -1,0 +1,6 @@
+{
+  "name": "Pixel Character Creator",
+  "description": "Mobile-first 12×12 procedural pixel avatar creator with instant animated preview, local save, and crisp 8× PNG export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
