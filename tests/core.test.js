@@ -6,7 +6,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { MAX_PLAYERS, SEASON_ROUNDS } from '../src/config/constants.js';
+import { HOSTING_TIERS, REFUND_RULES } from '../src/config/tiers.js';
 import { DEFAULT_CHARACTER } from '../src/config/palette.js';
+import {
+  createGiftInvoiceLink,
+  createNumberInvoiceLink,
+  createShopInvoiceLink,
+  getRefundOutbox,
+  refundStarPaymentStub,
+} from '../src/tournament/TelegramStars.js';
 import {
   buildCharacterPixels,
   clampPlayerNumber,
@@ -25,6 +33,7 @@ import {
   countAlivePlayers,
   createAdaptiveQualityState,
   createCrowd,
+  createSpatialGrid,
   cullVisiblePlayersInto,
   stepAdaptiveQuality,
 } from '../src/engine/CrowdSim.js';
@@ -34,8 +43,29 @@ import { GameRegistry } from '../src/games/GameRegistry.js';
 import { createRedLightModule } from '../src/games/RedLightModule.js';
 import { createRhythmSprintModule } from '../src/games/RhythmSprintModule.js';
 import { Economy } from '../src/state/Economy.js';
+import {
+  getTunables,
+  resetTunables,
+  setTunable,
+  subscribeTunables,
+} from '../src/state/AdminTunables.js';
 import { GameState } from '../src/state/GameState.js';
 import { TelegramBridge } from '../src/telegram/TelegramBridge.js';
+import {
+  clampToWorldBounds,
+  computeMovementStep,
+  normalizeInputVector,
+  resolveFacing,
+} from '../src/engine/Movement.js';
+import { createSpatialGrid as createStandaloneSpatialGrid } from '../src/engine/SpatialGrid.js';
+import {
+  clampLobbyPos,
+  createLobbyWorld,
+  getCountdownColorPhase,
+  LOBBY_WORLD_H,
+  LOBBY_WORLD_W,
+} from '../src/engine/LobbyWorld.js';
+import { renderPixelIcon } from '../src/ui/PixelIcon.js';
 
 function makeSeededRng(seed = 424242) {
   let s = seed >>> 0;
@@ -71,26 +101,70 @@ test('CharacterEngine builds 12x12 pixels with 4-way facing eye rules & determin
   assert.deepEqual(validateCharacterConfig(rand), rand);
 });
 
-test('LightScheduler enforces 5000ms initial GREEN and randomized intervals', () => {
-  const scheduler = createLightScheduler({ rng: makeSeededRng(42), speedMultiplier: 1.0 });
-  assert.equal(scheduler.state, 'GREEN');
-  assert.equal(scheduler.durationMs, 5000);
+test('LightScheduler randomizes firstGreenMs (no fixed 5000), supports fakeTurn twitch and doubleTurn', () => {
+  const s1 = createLightScheduler({
+    rng: makeSeededRng(42),
+    greenMinMs: 2800,
+    greenMaxMs: 6500,
+    transitionMinMs: 200,
+    transitionMaxMs: 600,
+    redMinMs: 1500,
+    redMaxMs: 3500,
+    fakeTurnChance: 0,
+    doubleTurnChance: 0,
+  });
+  const s2 = createLightScheduler({
+    rng: makeSeededRng(999),
+    greenMinMs: 2800,
+    greenMaxMs: 6500,
+    fakeTurnChance: 0,
+    doubleTurnChance: 0,
+  });
+  assert.equal(s1.state, 'GREEN');
+  assert.ok(s1.durationMs >= 2800 && s1.durationMs <= 6500);
+  assert.notEqual(s1.durationMs, s2.durationMs, 'first GREEN must be randomized, not fixed 5000');
 
-  assert.equal(scheduler.step(4900), null);
-  const ev1 = scheduler.step(100);
+  const ev1 = s1.step(s1.durationMs);
   assert.equal(ev1.state, 'TRANSITION');
-  assert.ok(ev1.durationMs >= 250 && ev1.durationMs <= 550);
+  assert.ok(ev1.durationMs >= 200 && ev1.durationMs <= 600);
 
-  const ev2 = scheduler.step(ev1.durationMs);
+  const ev2 = s1.step(ev1.durationMs);
   assert.equal(ev2.state, 'RED');
-  assert.ok(ev2.durationMs >= 1800 && ev2.durationMs <= 3200);
+  assert.ok(ev2.durationMs >= 1500 && ev2.durationMs <= 3500);
 
-  const ev3 = scheduler.step(ev2.durationMs);
-  assert.equal(ev3.state, 'TRANSITION');
+  // fakeTurn: visual 150ms twitch during GREEN without changing state
+  const fakeEvents = [];
+  const sf = createLightScheduler({
+    rng: makeSeededRng(7),
+    greenMinMs: 3000,
+    greenMaxMs: 3000,
+    fakeTurnChance: 1,
+    doubleTurnChance: 0,
+  });
+  sf.step(1500, (ev) => fakeEvents.push(ev));
+  assert.equal(sf.state, 'GREEN');
+  assert.equal(sf.isFakeTwitchActive(), true);
+  assert.equal(fakeEvents.some((e) => e.isFakeTurn && e.twitchMs === 150), true);
 
-  const ev4 = scheduler.step(ev3.durationMs);
-  assert.equal(ev4.state, 'GREEN');
-  assert.ok(ev4.durationMs >= 3000 && ev4.durationMs <= 6000);
+  // doubleTurn: two TRANSITIONs in a row
+  const sd = createLightScheduler({
+    rng: makeSeededRng(11),
+    greenMinMs: 1000,
+    greenMaxMs: 1000,
+    transitionMinMs: 200,
+    transitionMaxMs: 200,
+    redMinMs: 1000,
+    redMaxMs: 1000,
+    fakeTurnChance: 0,
+    doubleTurnChance: 1,
+  });
+  const t1 = sd.step(1000);
+  assert.equal(t1.state, 'TRANSITION');
+  const t2 = sd.step(200);
+  assert.equal(t2.state, 'TRANSITION');
+  assert.equal(t2.isDoubleTurn, true);
+  const r = sd.step(200);
+  assert.equal(r.state, 'RED');
 });
 
 test('ClientSimulator InputBuffer (20Hz), clampSpeed, and validateRedLight anti-cheat', () => {
@@ -138,6 +212,27 @@ test('CrowdSim spawns 500 players, culls with zero-GC buffer, and adapts Q LOW/N
   );
   assert.ok(count > 80 && count <= 260);
 
+  const grid = createSpatialGrid(240);
+  grid.rebuild(crowd.players);
+  const gridOut = [];
+  const gridCount = grid.queryRectInto(
+    crowd.localPlayer.x - 270,
+    crowd.localPlayer.y - 480,
+    crowd.localPlayer.x + 270,
+    crowd.localPlayer.y + 480,
+    gridOut
+  );
+  assert.ok(gridCount >= count);
+
+  const pool = createParticlePool(120);
+  assert.equal(pool.capacity, 80);
+  for (let i = 0; i < 10; i++) {
+    pool.spawnConfettiBurst(100, 100, '#00B86B', makeSeededRng(i + 1), 10);
+  }
+  assert.ok(pool.getActiveCount() <= 80);
+  pool.setQualityMode('LOW');
+  assert.ok(pool.getActiveCount() <= 40);
+
   const aq = createAdaptiveQualityState();
   assert.equal(stepAdaptiveQuality(aq, 24, 0.5), 'NORMAL');
   assert.equal(stepAdaptiveQuality(aq, 24, 0.6), 'NORMAL');
@@ -169,7 +264,9 @@ test('GameRegistry runs RedLightModule and RhythmSprintModule contracts cleanly'
   rl.init(arena, crowd, GameState);
   const startY = crowd.localPlayer.y;
   rl.update(0.05, { moveX: 0, moveY: -1, holdStill: false });
-  assert.ok(Math.abs(startY - crowd.localPlayer.y - 6.5) < 0.01);
+  const deltaY = startY - crowd.localPlayer.y;
+  assert.ok(deltaY >= 6 && deltaY <= 7, `expected arcade_snap step 6..7px, got ${deltaY}`);
+  assert.equal(Number.isInteger(crowd.localPlayer.y), true);
   assert.equal(rl.getPlayerStatus(crowd.localPlayer), 'running');
   rl.cleanup();
 
@@ -190,26 +287,143 @@ test('GameRegistry runs RedLightModule and RhythmSprintModule contracts cleanly'
   rs.cleanup();
 });
 
-test('Economy, Season progression, and TelegramBridge fallback work safely', () => {
+test('Economy enforces NO stored Stars balance, earned $CLICK daily spin, direct XTR invoices, and full-only refunds', () => {
   const tg = TelegramBridge.init();
   assert.equal(tg.playerName, 'Player 42');
 
-  Economy.setBalance(100);
-  assert.equal(Economy.getBalance(), 100);
-  assert.equal(Economy.deductEntryFee(10).balance, 90);
+  // Hard rule: NO stored player Stars wallet/balance
+  assert.equal(Economy.getStarsBalance, undefined);
+  assert.equal(Economy.setStarsBalance, undefined);
+  assert.equal(Economy.deductStars, undefined);
 
+  // $CLICK cannot buy shop items
+  assert.equal(Economy.purchaseShopItem('trail_cyan').ok, false);
+
+  // Daily spin awards +20 $CLICK earned path once per UTC day
+  Economy.setBalance(100);
   const spin1 = Economy.claimDailySpin(new Date('2026-12-26T10:00:00Z'));
   assert.equal(spin1.ok, true);
-  assert.equal(spin1.balance, 110);
+  assert.equal(spin1.currency, 'CLICK');
+  assert.equal(spin1.reward, 20);
+  assert.equal(spin1.balance, 120);
   const spin2 = Economy.claimDailySpin(new Date('2026-12-26T12:00:00Z'));
   assert.equal(spin2.ok, false);
 
-  const buy = Economy.purchaseShopItem('trail_cyan');
-  assert.equal(buy.ok, true);
-  assert.equal(Economy.isCosmeticUnlocked('trail', '#00E5FF'), true);
+  // Direct XTR invoice helpers & full-only refund rules
+  assert.equal(createShopInvoiceLink('body_red', 25).currency, 'XTR');
+  assert.equal(createGiftInvoiceLink('body_red', 30).amount, 30);
+  assert.equal(createNumberInvoiceLink('num_456', 80).amount, 80);
+  assert.equal(HOSTING_TIERS.length, 8);
+  assert.ok(REFUND_RULES.every((r) => r.partialAllowed === false));
+
+  const rfd = refundStarPaymentStub('chg_test_1', { amountStars: 40, reason: 'failed_delivery' });
+  assert.equal(rfd.refundType, 'FULL_ONLY');
+  assert.equal(getRefundOutbox()[0].chargeId, 'chg_test_1');
 
   assert.equal(Economy.connectMockWallet(), '0xABC...123');
   const nft = Economy.mintNft(DEFAULT_CHARACTER, 'Player 42');
   assert.equal(nft.tokenId, '#0001');
   assert.equal(SEASON_ROUNDS.length, 6);
 });
+
+test('Part 1: AdminTunables persists, notifies, sanitizes, and resets defaults', () => {
+  resetTunables();
+  const defaults = getTunables();
+  assert.equal(defaults.worldSize, 2400);
+  assert.equal(defaults.finishY, 300);
+  assert.equal(defaults.playerSpeed, 130);
+  assert.equal(defaults.movementMode, 'arcade_snap');
+  assert.equal(defaults.showLocalMarker, true);
+  assert.equal(defaults.minimapHz, 5);
+  assert.equal(defaults.adaptiveFpsThreshold, 30);
+
+  let notified = null;
+  const unsub = subscribeTunables((next) => {
+    notified = next;
+  });
+  setTunable('movementMode', 'smooth');
+  assert.equal(getTunables().movementMode, 'smooth');
+  assert.equal(notified?.movementMode, 'smooth');
+
+  setTunable('movementMode', 'invalid_mode');
+  assert.equal(getTunables().movementMode, 'arcade_snap');
+
+  setTunable('showLocalMarker', false);
+  assert.equal(getTunables().showLocalMarker, false);
+  unsub();
+  resetTunables();
+  assert.equal(getTunables().showLocalMarker, true);
+});
+
+test('Part 1: Movement arcade_snap vs smooth, SpatialGrid standalone, and LightScheduler options', () => {
+  const vec = normalizeInputVector(3, 4);
+  assert.ok(Math.abs(vec.mag - 1) < 1e-6);
+  assert.equal(resolveFacing(-0.9, 0.2), 'left');
+  assert.equal(resolveFacing(0.1, -0.8), 'up');
+
+  const clamped = clampToWorldBounds(-10, 5000, 2400, 2400, 36);
+  assert.deepEqual(clamped, { x: 0, y: 2364 });
+
+  const snapStep = computeMovementStep({
+    x: 100,
+    y: 500,
+    inputX: 0,
+    inputY: -1,
+    dt: 0.05,
+    speed: 130,
+    mode: 'arcade_snap',
+  });
+  assert.equal(Number.isInteger(snapStep.y), true);
+  assert.equal(snapStep.facing, 'up');
+
+  const smoothStep = computeMovementStep({
+    x: 100,
+    y: 500,
+    inputX: 0,
+    inputY: -1,
+    dt: 0.05,
+    speed: 130,
+    mode: 'smooth',
+  });
+  assert.ok(Math.abs(500 - smoothStep.y - 6.5) < 1e-6);
+
+  const sgrid = createStandaloneSpatialGrid(240, 2400, 2400);
+  sgrid.rebuild([
+    { id: 'a', x: 100, y: 100 },
+    { id: 'b', x: 2000, y: 2000 },
+  ]);
+  const found = [];
+  const cnt = sgrid.queryRectInto(0, 0, 300, 300, found);
+  assert.equal(cnt, 1);
+  assert.equal(found[0].id, 'a');
+
+  const sched = createLightScheduler({
+    rng: makeSeededRng(7),
+    greenMinMs: 2800,
+    greenMaxMs: 6500,
+    transitionMinMs: 200,
+    transitionMaxMs: 600,
+    redMinMs: 1500,
+    redMaxMs: 3500,
+    fakeTurnChance: 1,
+    doubleTurnChance: 0,
+  });
+  assert.equal(sched.state, 'GREEN');
+  sched.step(sched.durationMs);
+  assert.equal(sched.state, 'TRANSITION');
+  const next = sched.step(sched.durationMs);
+  assert.ok(next && (next.state === 'RED' || next.state === 'GREEN'));
+});
+
+test('Part 1: LobbyWorld and PixelIcon module entry points resolve cleanly', () => {
+  assert.equal(typeof createLobbyWorld, 'function');
+  assert.ok(LOBBY_WORLD_W > 0 && LOBBY_WORLD_H > 0);
+  const clampedLobby = clampLobbyPos(-50, 9999);
+  assert.ok(clampedLobby.x > 0 && clampedLobby.y < LOBBY_WORLD_H);
+  assert.equal(getCountdownColorPhase(3, 15).phase, 'red');
+  assert.equal(getCountdownColorPhase(12, 15).phase, 'green');
+
+  const svg = renderPixelIcon('play', '#00B86B', 16);
+  assert.ok(svg.includes('<svg') && svg.includes('crispEdges'));
+});
+

@@ -1,16 +1,16 @@
 /**
- * TournamentHubScreen.js — Competitive Tournament Hub with tabs:
- * PUBLIC | MY TOURNAMENTS | PRIVATE (locked icon), scrolling pixel cards,
- * private code/ID joiner, and pinned [ + CREATE TOURNAMENT ] CTA.
+ * TournamentHubScreen.js — Competitive Tournament Hub using Telegram Stars (XTR).
+ * Shows PUBLIC | MINE | PRIVATE tabs, ADMIN badge rooms, private code joiner,
+ * and pinned [ + CREATE TOURNAMENT ] CTA.
  */
 
 import { Economy } from '../state/Economy.js';
-import { GameState } from '../state/GameState.js';
 import { TelegramBridge } from '../telegram/TelegramBridge.js';
 import { parseTournamentDeepLink } from '../tournament/TournamentCode.js';
 import { TournamentManager } from '../tournament/TournamentManager.js';
 import { TournamentStore } from '../tournament/TournamentStore.js';
 import { openPasswordModal } from '../ui/PasswordModal.js';
+import { renderCurrencyHeader, renderPixelIcon } from '../ui/PixelIcons.js';
 import { showToast } from '../ui/Toast.js';
 import { createTournamentCard, renderPixelSvgIcon } from '../ui/TournamentCard.js';
 
@@ -26,7 +26,7 @@ export function TournamentHubScreen(container, nav, params = {}) {
           return;
         }
         if (t.status === 'ENDED' && t.cancelled) {
-          showToast('This tournament was cancelled & refunded', 'info');
+          showToast('CANCELLED & REFUNDED', 'info');
           return;
         }
 
@@ -35,12 +35,12 @@ export function TournamentHubScreen(container, nav, params = {}) {
             onSuccess: (code) => {
               const res = TournamentManager.joinTournament(t.id, code);
               if (res.ok) {
-                showToast(`Joined ${t.name}!`, 'success');
+                showToast(`JOINED ${t.name.toUpperCase()}`, 'success');
                 nav.go('tournament-lobby', { tournamentId: t.id });
               } else if (res.reason === 'insufficient_entry') {
-                showToast(`Need ${t.entryFee} $CLICK to join`, 'error');
+                showToast(`NEED ${t.entryFee} STARS TO JOIN`, 'error');
               } else {
-                showToast('Could not join tournament', 'error');
+                showToast('INVALID PASSWORD', 'error');
               }
             },
           });
@@ -94,10 +94,15 @@ export function TournamentHubScreen(container, nav, params = {}) {
       container.innerHTML = `
         <div class="topbar">
           <button type="button" class="px-btn topbar-back" id="btnHubBack" data-testid="hub-back-btn">
-            ← HOME
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HOME</span>
           </button>
-          <h2 class="topbar-title">TOURNAMENTS</h2>
-          <div class="balance-badge" data-testid="hub-balance">🪙 ${Economy.getBalance()}</div>
+          <h2 class="topbar-title">TOURNEYS</h2>
+          ${renderCurrencyHeader(
+            Economy.isAdmin(),
+            Economy.getBalance(),
+            'hub-balance'
+          )}
         </div>
 
         <div class="hub-tabs" role="tablist" aria-label="Tournament Categories">
@@ -115,7 +120,7 @@ export function TournamentHubScreen(container, nav, params = {}) {
             data-tab="mine"
             data-testid="tab-mine"
           >
-            MY TOURNEYS
+            MINE
           </button>
           <button
             type="button"
@@ -123,13 +128,13 @@ export function TournamentHubScreen(container, nav, params = {}) {
             data-tab="private"
             data-testid="tab-private"
           >
-            ${renderPixelSvgIcon('lock', '#FFB800', 14)}
+            ${renderPixelSvgIcon('lock', activeTab === 'private' ? '#0B0E14' : '#FFB800', 12)}
             <span>PRIVATE</span>
           </button>
         </div>
 
         <div class="px-card priv-finder" id="hubPrivateFinder" hidden>
-          <div class="mono" style="font-size:11px;color:var(--accent-gold);font-weight:800;">
+          <div class="mono" style="font-size:9px;color:var(--accent-gold);font-weight:700;">
             JOIN BY ROOM ID OR INVITE LINK
           </div>
           <div class="priv-finder-row">
@@ -160,7 +165,8 @@ export function TournamentHubScreen(container, nav, params = {}) {
             id="btnCreateTourney"
             data-testid="create-tournament-btn"
           >
-            + CREATE TOURNAMENT
+            ${renderPixelIcon('plus', '#FFFFFF', 14)}
+            <span>CREATE TOURNAMENT</span>
           </button>
         </div>
       `;
@@ -187,7 +193,7 @@ export function TournamentHubScreen(container, nav, params = {}) {
         lookupBtn.onclick = () => {
           const raw = lookupInput.value.trim();
           if (!raw) {
-            showToast('Enter a room ID like PRIV88', 'info');
+            showToast('ENTER A ROOM ID', 'info');
             return;
           }
           let id = raw.toUpperCase();
@@ -202,7 +208,7 @@ export function TournamentHubScreen(container, nav, params = {}) {
           }
           const found = TournamentStore.getById(id);
           if (!found) {
-            showToast(`Room "${id}" not found`, 'error');
+            showToast(`ROOM "${id}" NOT FOUND`, 'error');
             return;
           }
           if (embeddedCode && !TournamentManager.needsPasswordToOpen(found, embeddedCode)) {

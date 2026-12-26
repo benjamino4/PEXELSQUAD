@@ -27,25 +27,29 @@ export const TELEPORT_GUARD_PX = 25;
 export const RED_GRACE_MS = 120;
 export const RED_MOVE_THRESHOLD_PX = 3;
 
-export const AI_TICK_INTERVAL = 0.1; // 10Hz AI simulation tick
-export const AI_WAKE_MARGIN = 300; // sleep outside viewport + 300px
-export const MINIMAP_UPDATE_INTERVAL = 0.2; // 5Hz minimap buffer redraw
+export const AI_TICK_INTERVAL = 0.1; // 10Hz AI simulation tick (NORMAL)
+export const AI_LOW_TICK_INTERVAL = 1 / 6; // 6Hz AI simulation tick (LOW)
+export const AI_WAKE_MARGIN = 250; // sleep outside viewport + 250px
+export const MINIMAP_SIZE = 64; // 64x64 offscreen minimap buffer
+export const MINIMAP_UPDATE_INTERVAL = 0.2; // 5Hz minimap redraw (NORMAL)
+export const MINIMAP_LOW_UPDATE_INTERVAL = 1 / 3; // 3Hz minimap redraw (LOW)
 export const INPUT_SAMPLE_INTERVAL = 0.05; // 20Hz anti-cheat packet recording
 export const DEAD_VISIBLE_DURATION = 1.0; // 1s puddle fade
 
-export const MAX_PARTICLES = 120;
+export const MAX_PARTICLES = 80; // Ultra low-end cap (80 active)
+export const LOW_PARTICLES_CAP = 40; // LOW quality cap (40 active)
 export const PARTICLE_LIFETIME = 0.65;
 
-export const LOW_FPS_THRESHOLD = 35;
-export const HIGH_FPS_THRESHOLD = 55;
+export const LOW_FPS_THRESHOLD = 30; // <30 FPS for 1s -> LOW
+export const HIGH_FPS_THRESHOLD = 50; // >50 FPS for 3s -> NORMAL
 export const LOW_FPS_TRIGGER_SEC = 1.0;
 export const HIGH_FPS_RECOVERY_SEC = 3.0;
-export const LOW_QUALITY_CULL_FACTOR = 0.7;
+export const LOW_QUALITY_CULL_FACTOR = 0.7; // -30% cull radius in LOW
 
 export const CAMERA_LERP = 0.15;
 export const LOBBY_COUNTDOWN_SEC = 15;
 
-// Economy constants ($CLICK)
+// Economy constants — $CLICK earned/admin-only; Telegram Stars charged directly via XTR openInvoice
 export const STARTING_CLICK = 100;
 export const ENTRY_FEE_CLICK = 10;
 export const DAILY_SPIN_REWARD = 20;

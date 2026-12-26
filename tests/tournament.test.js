@@ -1,6 +1,6 @@
 /**
- * tournament.test.js — Deterministic Node unit tests for PIXEL SQUID Tournament
- * & Competitive Hosting System modules.
+ * tournament.test.js — Deterministic Node unit tests for PIXEL SQUID Stars (XTR)
+ * Tournament tiers, Gift payouts, pool accounting, private rooms, and scheduler.
  */
 
 import test from 'node:test';
@@ -8,6 +8,14 @@ import assert from 'node:assert/strict';
 
 import { TOURNAMENT_TIERS } from '../src/config/tournamentConstants.js';
 import { Economy } from '../src/state/Economy.js';
+import {
+  getBotStarsBalance,
+  getPendingPayouts,
+  getRefundOutbox,
+  retryPendingPayouts,
+  sendWinnerGifts,
+  setBotStarsBalance,
+} from '../src/tournament/TelegramStars.js';
 import {
   buildDisplayInviteLink,
   generatePasswordCode,
@@ -23,6 +31,9 @@ import {
 import { TournamentStore } from '../src/tournament/TournamentStore.js';
 import {
   clampTierMaxPlayers,
+  computeBestRatioSplit,
+  computeGiftStack,
+  computePoolAccounting,
   computePrizeBreakdown,
   computeTournamentPool,
 } from '../src/tournament/TournamentTiers.js';
@@ -35,18 +46,32 @@ function makeRng(seed = 12345) {
   };
 }
 
-test('TournamentTiers validates tier caps, host fees, and prize splits', () => {
-  assert.equal(TOURNAMENT_TIERS.MICRO.hostFee, 0);
-  assert.equal(TOURNAMENT_TIERS.SMALL.hostFee, 25);
-  assert.equal(TOURNAMENT_TIERS.MEDIUM.hostFee, 50);
-  assert.equal(TOURNAMENT_TIERS.MEGA.hostFee, 100);
+test('TournamentTiers validates exact 8 Stars tiers, pool accounting, gift stack, and splits', () => {
+  assert.equal(TOURNAMENT_TIERS.T2_10.hostFeeStars, 0);
+  assert.equal(TOURNAMENT_TIERS.T10_50.hostFeeStars, 20);
+  assert.equal(TOURNAMENT_TIERS.T50_100.hostFeeStars, 40);
+  assert.equal(TOURNAMENT_TIERS.T100_200.hostFeeStars, 60);
+  assert.equal(TOURNAMENT_TIERS.T200_300.hostFeeStars, 80);
+  assert.equal(TOURNAMENT_TIERS.T300_400.hostFeeStars, 100);
+  assert.equal(TOURNAMENT_TIERS.T400_500.hostFeeStars, 120);
+  assert.equal(TOURNAMENT_TIERS.T500_1000.hostFeeStars, 200);
 
-  assert.equal(clampTierMaxPlayers('MICRO', 999), 50);
-  assert.equal(clampTierMaxPlayers('MICRO', 2), 10);
-  assert.equal(clampTierMaxPlayers('MEGA', 400), 400);
+  assert.equal(clampTierMaxPlayers('T2_10', 999), 10);
+  assert.equal(clampTierMaxPlayers('T2_10', 1), 2);
+  assert.equal(clampTierMaxPlayers('T400_500', 420), 420);
 
-  const pool = computeTournamentPool(10, 20, 0);
-  assert.equal(pool, 180);
+  const pool = computeTournamentPool(10, 20, 50);
+  assert.equal(pool, 250);
+
+  const acct = computePoolAccounting(1000);
+  assert.equal(acct.totalPool, 1000);
+  assert.equal(acct.treasury, 100);
+  assert.equal(acct.winnersTotal, 900);
+  assert.equal(acct.hostCommission, 0);
+
+  const stack450 = computeGiftStack(450);
+  assert.deepEqual(stack450.gifts, [250, 150, 50]);
+  assert.equal(stack450.leftover, 0);
 
   const top3 = computePrizeBreakdown(1000, 'top3');
   assert.equal(top3.length, 3);
@@ -57,9 +82,13 @@ test('TournamentTiers validates tier caps, host fees, and prize splits', () => {
   const top10 = computePrizeBreakdown(550, 'top10');
   assert.equal(top10.length, 10);
   assert.equal(top10[0].prize > top10[9].prize, true);
+
+  const best = computeBestRatioSplit(900, 3);
+  assert.equal(best.pcts.reduce((a, b) => a + b, 0), 100);
+  assert.equal(best.pcts.length, 3);
 });
 
-test('TournamentCode generates codes and parses deep links with optional password', () => {
+test('TournamentCode generates codes and parses deep links using &code= format', () => {
   const rng = makeRng(99);
   const tid = generateTournamentId(rng);
   const pw = generatePasswordCode(6, rng);
@@ -70,29 +99,28 @@ test('TournamentCode generates codes and parses deep links with optional passwor
 
   assert.equal(
     buildDisplayInviteLink('ABC123', 'K7M3P9'),
-    't.me/YourBot/app?startapp=tourney_ABC123?code=K7M3P9'
+    't.me/YourBot/app?startapp=tourney_ABC123&code=K7M3P9'
   );
 
   const p1 = parseTournamentDeepLink('?startapp=tourney_ABC123');
   assert.deepEqual(p1, { tournamentId: 'ABC123', code: null });
 
-  const p2 = parseTournamentDeepLink('?startapp=tourney_PRIV88?code=K7M3P9');
+  const p2 = parseTournamentDeepLink('?startapp=tourney_PRIV88&code=K7M3P9');
   assert.deepEqual(p2, { tournamentId: 'PRIV88', code: 'K7M3P9' });
 
   const p3 = parseTournamentDeepLink('', 'tourney_PRIV88_K7M3P9');
   assert.deepEqual(p3, { tournamentId: 'PRIV88', code: 'K7M3P9' });
 });
 
-test('TournamentManager enforces private feed isolation, host fee, password 3-attempt cooldown, and 100% cancel refund', () => {
+test('TournamentManager enforces private feed isolation, Stars host fee + funding, cooldown, and 100% Stars refund', () => {
   TournamentStore.resetToSeed();
-  Economy.setBalance(200);
+  Economy.setAdmin(false);
+  setBotStarsBalance(5000);
 
-  // Public feed never exposes seeded private room PRIV88
   const publicFeed = TournamentManager.getPublicTournaments();
   assert.equal(publicFeed.some((t) => t.id === 'PRIV88'), false);
   assert.equal(publicFeed.length >= 4, true);
 
-  // Private room requires password, triggers 10s cooldown after 3 wrong tries
   const priv = TournamentStore.getById('PRIV88');
   assert.equal(TournamentManager.needsPasswordToOpen(priv), true);
 
@@ -105,35 +133,60 @@ test('TournamentManager enforces private feed isolation, host fee, password 3-at
     TournamentManager.verifyPassword('PRIV88', 'K7M3P9', t0 + 1000).reason,
     'cooldown'
   );
-  // After 10s cooldown expires, valid password succeeds
   assert.equal(
     TournamentManager.verifyPassword('PRIV88', 'K7M3P9', t0 + 10300).ok,
     true
   );
 
-  // Create SMALL tournament (hostFee 25 $CLICK) -> deducts 25
+  // Create T10_50 tournament (20 host fee + 50 host funding = 70 Stars deducted)
   const createRes = TournamentManager.createTournament({
     name: 'Squad Cup',
-    tier: 'SMALL',
+    tier: 'T10_50',
     games: ['red_light_classic', 'rhythm_sprint_classic'],
     entryFee: 15,
+    hostFundedStars: 50,
+    expectedPlayers: 30,
     prizeSplit: 'top3',
-    maxPlayers: 64,
+    maxPlayers: 40,
     visibility: 'private',
     requirePassword: true,
     password: 'PASS99',
   });
   assert.equal(createRes.ok, true);
-  assert.equal(Economy.getBalance(), 175);
+  assert.equal(createRes.tournament.prizePool, 500);
   assert.equal(
     TournamentManager.getPublicTournaments().some((t) => t.id === createRes.tournament.id),
     false
   );
 
-  // Cancel -> 100% refund restores balance to 200
+  // Cancel -> 100% full-only Stars refund queued in RefundOutbox
   const cancelRes = TournamentManager.cancelTournament(createRes.tournament.id);
-  assert.equal(cancelRes.refunded, 25);
-  assert.equal(Economy.getBalance(), 200);
+  assert.equal(cancelRes.refunded, 70);
+  assert.equal(getRefundOutbox()[0].refundType, 'FULL_ONLY');
+  assert.equal(getRefundOutbox()[0].amountStars, 70);
+});
+
+test('TelegramStars records Gift Inbox placeholder without Telegram ID and queues payouts when bot balance is low', () => {
+  setBotStarsBalance(100);
+
+  // No Telegram ID -> recorded in Gift Inbox placeholder (no stored Stars wallet!)
+  const mockRes = sendWinnerGifts(null, [{ price: 50, count: 2 }], { tournamentId: 'T1' });
+  assert.equal(mockRes.ok, true);
+  assert.equal(mockRes.status, 'GIFT_INBOX_RECORDED');
+  assert.equal(mockRes.totalStars, 100);
+
+  // Insufficient bot balance -> queues PAYOUT_PENDING
+  const pendingRes = sendWinnerGifts('tg_12345', [{ price: 250, count: 1 }], { tournamentId: 'T2' });
+  assert.equal(pendingRes.ok, false);
+  assert.equal(pendingRes.status, 'PAYOUT_PENDING');
+  assert.equal(getPendingPayouts().length >= 1, true);
+
+  // Top up bot balance & retry -> clears pending queue
+  setBotStarsBalance(1000);
+  const retry = retryPendingPayouts();
+  assert.equal(retry.sent >= 1, true);
+  assert.equal(retry.remaining, 0);
+  assert.ok(getBotStarsBalance() < 1000);
 });
 
 test('TournamentScheduler colors countdown green>yellow>red, streams mock joins, and auto-cancels <5 players', () => {
@@ -158,13 +211,12 @@ test('TournamentScheduler colors countdown green>yellow>red, streams mock joins,
   assert.equal(schedOk.tickSecond(6).action, 'start');
 });
 
-test('TournamentManager progresses rounds through Red Light & Rhythm Sprint and generates Top 10 standings', () => {
+test('TournamentManager progresses rounds through Red Light & Rhythm Sprint and pays winner Gifts/Stars', () => {
   TournamentStore.resetToSeed();
-  Economy.setBalance(100);
+  setBotStarsBalance(10000);
 
   const startRes = TournamentManager.startTournament('SQD101');
   assert.equal(startRes.ok, true);
-  assert.equal(Economy.getBalance(), 90); // 10 $CLICK entry deducted
   assert.equal(startRes.roundSpec.gameId, 'red_light');
 
   const r1 = TournamentManager.handleArenaRoundComplete({
@@ -186,5 +238,6 @@ test('TournamentManager progresses rounds through Red Light & Rhythm Sprint and 
   assert.equal(r2.results.localWonAll, true);
   assert.equal(r2.results.standings.length, 10);
   assert.ok(r2.results.localPrize > 0);
-  assert.ok(Economy.getBalance() > 90);
+  assert.equal(r2.results.accounting.hostCommission, 0);
+  assert.ok(Economy.getGiftInbox().length >= 1);
 });

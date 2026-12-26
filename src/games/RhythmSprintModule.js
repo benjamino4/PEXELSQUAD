@@ -23,6 +23,7 @@ import {
   isWithinWakeMargin,
   velocityToFacing,
 } from '../engine/CrowdSim.js';
+import { getTunables } from '../state/AdminTunables.js';
 
 export function createRhythmSprintModule() {
   let ctxArena = null;
@@ -46,11 +47,14 @@ export function createRhythmSprintModule() {
   let strideBurstY = 0;
   let combo = 0;
   let feedbackFlash = null;
+  let tapEvent = null;
+  let tapSeq = 0;
   let roundResult = null;
 
   const rollNextWaitMs = () => {
-    const min = roundSpec?.rhythmCueMinMs || 300;
-    const max = roundSpec?.rhythmCueMaxMs || 700;
+    const t = ctxArena?.tunables || getTunables();
+    const min = roundSpec?.rhythmCueMinMs || t.rhythmPopMinMs || 300;
+    const max = roundSpec?.rhythmCueMaxMs || t.rhythmPopMaxMs || 700;
     return Math.round(min + rng() * (max - min));
   };
 
@@ -175,27 +179,27 @@ export function createRhythmSprintModule() {
       if (localPlayer.stunTimer > 0) {
         return {
           phase: 'red',
-          text: '💥 STUMBLED! WAIT 0.4s',
+          text: 'STUMBLED! WAIT 0.4S',
           rankText: `Rank #${rank} · Qualified ${finishedCount}/${qualifyCap}`,
         };
       }
       if (cueSide === 'left') {
         return {
           phase: 'green',
-          text: `⚡ TAP LEFT! (COMBO x${combo})`,
+          text: `TAP LEFT! (x${combo})`,
           rankText: `Rank #${rank} · Qualified ${finishedCount}/${qualifyCap}`,
         };
       }
       if (cueSide === 'right') {
         return {
           phase: 'green',
-          text: `⚡ TAP RIGHT! (COMBO x${combo})`,
+          text: `TAP RIGHT! (x${combo})`,
           rankText: `Rank #${rank} · Qualified ${finishedCount}/${qualifyCap}`,
         };
       }
       return {
         phase: 'transition',
-        text: `🎵 WATCH THE BEAT... (${finishedCount}/${qualifyCap})`,
+        text: `WATCH THE BEAT (${finishedCount}/${qualifyCap})`,
         rankText: `Rank #${rank} · Qualified ${finishedCount}/${qualifyCap}`,
       };
     },
@@ -216,6 +220,12 @@ export function createRhythmSprintModule() {
       return f;
     },
 
+    consumeTapEvent() {
+      const ev = tapEvent;
+      tapEvent = null;
+      return ev;
+    },
+
     getMetrics() {
       return {
         aliveCount,
@@ -232,7 +242,10 @@ export function createRhythmSprintModule() {
       roundElapsedSec += dt;
       roundTimeRemaining = Math.max(0, roundTimeRemaining - dt);
 
-      const windowMs = roundSpec?.rhythmWindowMs || 600;
+      const t = ctxArena?.tunables || getTunables();
+      const windowMs = roundSpec?.rhythmWindowMs || t.rhythmTimeoutMs || 600;
+      const stumbleSec = (t.rhythmStumbleMs || 400) / 1000;
+      const activeFinishY = t.finishY ?? FINISH_Y;
 
       // Rhythm Cue Timer
       if (localPlayer.stunTimer > 0) {
@@ -242,12 +255,12 @@ export function createRhythmSprintModule() {
       if (cueSide) {
         cueAgeMs += dt * 1000;
         if (cueAgeMs >= windowMs) {
-          // Missed cue inside 600ms window -> stumble 0.4s
+          // Missed cue inside timeout window -> stumble
           cueSide = null;
           cueAgeMs = 0;
           nextCueWaitMs = rollNextWaitMs();
           combo = 0;
-          localPlayer.stunTimer = 0.4;
+          localPlayer.stunTimer = stumbleSec;
           feedbackFlash = 'red';
         }
       } else {
@@ -262,9 +275,9 @@ export function createRhythmSprintModule() {
       const tap = input.rhythmTap || null;
       if (tap && localPlayer.alive && !localPlayer.survived && localPlayer.stunTimer <= 0) {
         if (cueSide && tap === cueSide) {
-          // Correct tap! Surge forward smoothly
           combo += 1;
           strideBurstY += 76 + Math.min(28, combo * 3);
+          tapEvent = { side: tap, type: 'hit', seq: ++tapSeq };
           cueSide = null;
           cueAgeMs = 0;
           nextCueWaitMs = rollNextWaitMs();
@@ -276,12 +289,12 @@ export function createRhythmSprintModule() {
             rng
           );
         } else {
-          // Wrong tap! Stumble/stun 0.4s
           combo = 0;
+          tapEvent = { side: tap, type: 'wrong', seq: ++tapSeq };
           cueSide = null;
           cueAgeMs = 0;
           nextCueWaitMs = rollNextWaitMs();
-          localPlayer.stunTimer = 0.4;
+          localPlayer.stunTimer = stumbleSec;
           feedbackFlash = 'red';
         }
       }
@@ -306,7 +319,7 @@ export function createRhythmSprintModule() {
           localPlayer.bobOffset = 0;
         }
 
-        if (localPlayer.y <= FINISH_Y) {
+        if (localPlayer.y <= activeFinishY) {
           localPlayer.survived = true;
           finishedCount += 1;
           localPlayer.finishOrder = finishedCount;
@@ -325,11 +338,12 @@ export function createRhythmSprintModule() {
         }
       }
 
-      // 10Hz AI Crowd Rhythm Stepping
+      // 10Hz (6Hz LOW) AI Crowd Rhythm Stepping
+      const tickInterval = ctxArena?.qualityMode === 'LOW' ? 1 / 6 : AI_TICK_INTERVAL;
       aiAccum += dt;
-      if (aiAccum >= AI_TICK_INTERVAL) {
-        const aiDt = AI_TICK_INTERVAL;
-        aiAccum = Math.min(AI_TICK_INTERVAL, aiAccum - AI_TICK_INTERVAL);
+      if (aiAccum >= tickInterval) {
+        const aiDt = tickInterval;
+        aiAccum = Math.min(tickInterval, aiAccum - tickInterval);
         const tempoMult = roundSpec?.speedMultiplier || 1.0;
 
         for (let i = 0; i < players.length; i++) {
@@ -342,12 +356,12 @@ export function createRhythmSprintModule() {
             continue;
           }
 
-          // Offscreen AI advance deterministically at low cost; visible AI animate & sway
           const active = isWithinWakeMargin(
             p,
             ctxArena.camera,
             ctxArena.viewWorldW,
-            ctxArena.viewWorldH
+            ctxArena.viewWorldH,
+            ctxArena?.qualityMode
           );
           const stumbleChance = (1 - p.skill) * 0.08 * tempoMult;
           if (rng() < stumbleChance) {
@@ -368,7 +382,7 @@ export function createRhythmSprintModule() {
             p.facing = velocityToFacing(sway, -advance, 'up');
           }
 
-          if (p.y <= FINISH_Y) {
+          if (p.y <= activeFinishY) {
             p.survived = true;
             finishedCount += 1;
             p.finishOrder = finishedCount;

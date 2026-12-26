@@ -10,12 +10,15 @@ import './engine/CharacterEngine.js';
 import { GameRegistry } from './games/GameRegistry.js';
 import { createRedLightModule } from './games/RedLightModule.js';
 import { createRhythmSprintModule } from './games/RhythmSprintModule.js';
+import { AdminScreen } from './screens/AdminScreen.js';
 import { ArenaScreen } from './screens/ArenaScreen.js';
 import { CreateTournamentScreen } from './screens/CreateTournamentScreen.js';
 import { CustomizeScreen } from './screens/CustomizeScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
+import { InventoryScreen } from './screens/InventoryScreen.js';
 import { LeaderboardScreen } from './screens/LeaderboardScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
+import { NumberAuctionScreen } from './screens/NumberAuctionScreen.js';
 import { ProfileScreen } from './screens/ProfileScreen.js';
 import { ResultScreen } from './screens/ResultScreen.js';
 import { createScreenManager } from './screens/ScreenManager.js';
@@ -23,8 +26,10 @@ import { ShopScreen } from './screens/ShopScreen.js';
 import { TournamentHubScreen } from './screens/TournamentHubScreen.js';
 import { TournamentLobbyScreen } from './screens/TournamentLobbyScreen.js';
 import { TournamentResultScreen } from './screens/TournamentResultScreen.js';
+import { WalletScreen } from './screens/WalletScreen.js';
 import { Economy } from './state/Economy.js';
 import { GameState } from './state/GameState.js';
+import { Inventory } from './state/Inventory.js';
 import { TelegramBridge } from './telegram/TelegramBridge.js';
 import { parseTournamentDeepLink } from './tournament/TournamentCode.js';
 import { TournamentManager } from './tournament/TournamentManager.js';
@@ -37,8 +42,21 @@ function bootstrap() {
   const tgInfo = TelegramBridge.init();
   GameState.setPlayerIdentity(tgInfo.playerName, tgInfo.user?.id || null);
 
-  // 2. Ensure initial $CLICK wallet & ServerBridge global hooks
+  // 1b. Apply subtle CRT scanline overlay preference
+  try {
+    const appEl = document.getElementById('app');
+    if (appEl) {
+      const savedCrt = window.localStorage.getItem('pixel_squid_crt');
+      const enabled = savedCrt === null ? true : savedCrt === '1';
+      appEl.classList.toggle('crt-enabled', enabled);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // 2. Ensure initial Stars/wallet, sync equipped loadout & ServerBridge hooks
   Economy.getBalance();
+  Inventory.syncCharacterFromEquipped();
   ensureServerBridge();
 
   // 3. Register playable mini-games into GameRegistry
@@ -58,10 +76,14 @@ function bootstrap() {
   nav.register('leaderboard', LeaderboardScreen);
   nav.register('profile', ProfileScreen);
   nav.register('shop', ShopScreen);
+  nav.register('inventory', InventoryScreen);
   nav.register('tournaments', TournamentHubScreen);
   nav.register('tournament-create', CreateTournamentScreen);
   nav.register('tournament-lobby', TournamentLobbyScreen);
   nav.register('tournament-result', TournamentResultScreen);
+  nav.register('auctions', NumberAuctionScreen);
+  nav.register('wallet', WalletScreen);
+  nav.register('admin', AdminScreen);
 
   // 5. Handle Telegram / URL startapp=tourney_<id> deep-linking
   const tgStartParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
@@ -101,6 +123,10 @@ function bootstrap() {
     GameState.startNewSeason();
     GameState.season.roundIndex = roundParam - 1;
   }
+  if (qs.get('admin') === '1' && Economy.isAdmin()) {
+    nav.go('admin');
+    return;
+  }
   const initialScreen = qs.get('screen') || 'home';
   nav.go(
     [
@@ -110,8 +136,12 @@ function bootstrap() {
       'leaderboard',
       'profile',
       'shop',
+      'inventory',
       'tournaments',
       'tournament-create',
+      'auctions',
+      'wallet',
+      ...(Economy.isAdmin() ? ['admin'] : []),
     ].includes(initialScreen)
       ? initialScreen
       : 'home'

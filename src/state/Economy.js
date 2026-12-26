@@ -1,7 +1,10 @@
 /**
- * Economy.js — Manages $CLICK balance, lobby entry fees, survivor pool payouts,
- * daily +20 $CLICK spin rewards, shop item unlocks, mock wallet connection,
- * and pixel_squid_nft minting (#0001).
+ * Economy.js — Part 2 hard currency rules:
+ *   - NO stored Stars balance. NEVER create an in-game Stars wallet/ledger.
+ *   - Telegram Stars (XTR) are charged DIRECTLY per action via TelegramStars openInvoice(XTR).
+ *   - $CLICK is the ONLY in-game currency: earned/admin-only, NEVER buys shop items.
+ *   - $CLICK earned sources (Part 2): dismantle duplicates, set completion (+30), daily spin (+20 once/day).
+ *   - Transaction history [{ type, currency, amount, desc, ts }], gift inbox placeholder, refund queue placeholder.
  */
 
 import {
@@ -17,6 +20,90 @@ function getTodayKey(date = new Date()) {
 }
 
 export const Economy = {
+  // ===== ADMIN MODE ($CLICK visibility & official tournaments) =====
+  isAdmin() {
+    if (typeof window !== 'undefined') {
+      try {
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.get('admin') === '1') {
+          setItem(STORAGE_KEYS.ADMIN_MODE, '1');
+          return true;
+        }
+        if (qs.get('admin') === '0') {
+          setItem(STORAGE_KEYS.ADMIN_MODE, '0');
+          return false;
+        }
+      } catch {
+        // Ignore URL parsing issues
+      }
+    }
+    return getItem(STORAGE_KEYS.ADMIN_MODE, '0') === '1';
+  },
+
+  setAdmin(enabled) {
+    const flag = Boolean(enabled);
+    setItem(STORAGE_KEYS.ADMIN_MODE, flag ? '1' : '0');
+    return flag;
+  },
+
+  // ===== TRANSACTION LEDGER [{type, currency, amount, desc, ts}] =====
+  getTransactions() {
+    const list = getJson(STORAGE_KEYS.ECONOMY_LEDGER, []);
+    return Array.isArray(list) ? list : [];
+  },
+
+  recordTransaction({ type = 'info', currency = 'CLICK', amount = 0, desc = '', ts = Date.now() }) {
+    const list = this.getTransactions();
+    const entry = {
+      type,
+      currency: String(currency).toUpperCase(),
+      amount: Math.floor(Number(amount) || 0),
+      desc: String(desc || ''),
+      ts,
+    };
+    list.unshift(entry);
+    setJson(STORAGE_KEYS.ECONOMY_LEDGER, list.slice(0, 120));
+    return entry;
+  },
+
+  // ===== GIFT INBOX & REFUND QUEUE PLACEHOLDERS =====
+  getGiftInbox() {
+    const list = getJson(STORAGE_KEYS.GIFT_INBOX, []);
+    return Array.isArray(list) ? list : [];
+  },
+
+  addGiftInboxEntry(entry) {
+    const list = this.getGiftInbox();
+    const rec = {
+      id: entry?.id || `gbox_${Date.now().toString(36)}`,
+      ...entry,
+      ts: entry?.ts || Date.now(),
+    };
+    list.unshift(rec);
+    setJson(STORAGE_KEYS.GIFT_INBOX, list.slice(0, 60));
+    return rec;
+  },
+
+  getRefundQueue() {
+    const list = getJson(STORAGE_KEYS.REFUND_OUTBOX, []);
+    return Array.isArray(list) ? list : [];
+  },
+
+  queueRefund(entry) {
+    const list = this.getRefundQueue();
+    const rec = {
+      id: entry?.id || `rfd_${Date.now().toString(36)}`,
+      status: entry?.status || 'queued',
+      partialAllowed: false,
+      ...entry,
+      ts: entry?.ts || Date.now(),
+    };
+    list.unshift(rec);
+    setJson(STORAGE_KEYS.REFUND_OUTBOX, list.slice(0, 60));
+    return rec;
+  },
+
+  // ===== $CLICK (ONLY IN-GAME CURRENCY — EARNED / ADMIN-ONLY) =====
   getBalance() {
     const raw = getItem(STORAGE_KEYS.CLICK_BALANCE, null);
     if (raw === null) {
@@ -33,9 +120,13 @@ export const Economy = {
     return safe;
   },
 
-  addClick(amount) {
-    const next = this.getBalance() + Math.max(0, Math.floor(amount));
-    return this.setBalance(next);
+  addClick(amount, desc = '$CLICK earned', type = 'earned') {
+    const delta = Math.max(0, Math.floor(Number(amount) || 0));
+    const next = this.setBalance(this.getBalance() + delta);
+    if (delta > 0) {
+      this.recordTransaction({ type, currency: 'CLICK', amount: delta, desc });
+    }
+    return next;
   },
 
   canAfford(amount) {
@@ -48,6 +139,9 @@ export const Economy = {
       return { ok: false, balance: bal };
     }
     const next = this.setBalance(bal - fee);
+    if (fee > 0) {
+      this.recordTransaction({ type: 'entry_fee', currency: 'CLICK', amount: -fee, desc: 'Admin entry fee' });
+    }
     return { ok: true, balance: next };
   },
 
@@ -56,6 +150,7 @@ export const Economy = {
     return Math.max(1, Math.floor(totalPool / safeSurvivors));
   },
 
+  // ===== DAILY SPIN (+20 $CLICK earned path, once/day — NEVER Stars) =====
   canSpinDaily(date = new Date()) {
     const last = getItem(STORAGE_KEYS.LAST_SPIN_DAY, '');
     return last !== getTodayKey(date);
@@ -63,13 +158,24 @@ export const Economy = {
 
   claimDailySpin(date = new Date()) {
     if (!this.canSpinDaily(date)) {
-      return { ok: false, reward: 0, balance: this.getBalance() };
+      return {
+        ok: false,
+        reward: 0,
+        currency: 'CLICK',
+        balance: this.getBalance(),
+      };
     }
     setItem(STORAGE_KEYS.LAST_SPIN_DAY, getTodayKey(date));
-    const balance = this.addClick(DAILY_SPIN_REWARD);
-    return { ok: true, reward: DAILY_SPIN_REWARD, balance };
+    const clickBalance = this.addClick(DAILY_SPIN_REWARD, 'Daily Spin reward', 'daily_spin');
+    return {
+      ok: true,
+      reward: DAILY_SPIN_REWARD,
+      currency: 'CLICK',
+      balance: clickBalance,
+    };
   },
 
+  // ===== SHOP COSMETIC UNLOCKS (STARS INVOICE ONLY — NEVER $CLICK) =====
   getUnlockedIds() {
     const saved = getJson(STORAGE_KEYS.UNLOCKED_SHOP, []);
     return Array.isArray(saved) ? saved : [];
@@ -78,6 +184,15 @@ export const Economy = {
   isItemUnlocked(shopId) {
     if (!shopId) return true;
     return this.getUnlockedIds().includes(shopId);
+  },
+
+  unlockItem(shopId) {
+    const unlocked = this.getUnlockedIds();
+    if (!unlocked.includes(shopId)) {
+      unlocked.push(shopId);
+      setJson(STORAGE_KEYS.UNLOCKED_SHOP, unlocked);
+    }
+    return unlocked;
   },
 
   getShopItemBySlotValue(slot, value) {
@@ -97,24 +212,9 @@ export const Economy = {
     return this.isItemUnlocked(shopItem.id);
   },
 
-  purchaseShopItem(shopId) {
-    const item = SHOP_ITEMS.find((entry) => entry.id === shopId);
-    if (!item) return { ok: false, reason: 'missing' };
-
-    const unlocked = this.getUnlockedIds();
-    if (unlocked.includes(shopId)) {
-      return { ok: true, alreadyOwned: true, item, balance: this.getBalance() };
-    }
-
-    const bal = this.getBalance();
-    if (bal < item.price) {
-      return { ok: false, reason: 'insufficient', needed: item.price - bal, balance: bal };
-    }
-
-    const balance = this.setBalance(bal - item.price);
-    unlocked.push(shopId);
-    setJson(STORAGE_KEYS.UNLOCKED_SHOP, unlocked);
-    return { ok: true, alreadyOwned: false, item, balance };
+  // $CLICK can NEVER buy shop items. Direct XTR invoices only via TelegramStars.
+  purchaseShopItem() {
+    return { ok: false, reason: 'stars_invoice_required' };
   },
 
   getWallet() {

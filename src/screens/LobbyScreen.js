@@ -1,142 +1,198 @@
 /**
- * LobbyScreen.js — Matchmaking lobby with 15s countdown, current Season round
- * details, joined player count, 10 $CLICK entry fee (deducted on READY for R1),
- * prize pool display, and [READY] launch button.
+ * LobbyScreen.js — Interactive Arena waiting lobby with live pixel lobby room,
+ * free player movement (joystick + WASD/Arrows), live spawning bots, real pixel
+ * emotes (Waiting loop + Taunt/GG with 5s cooldown), countdown sign, and [READY].
  */
 
-import { ENTRY_FEE_CLICK, LOBBY_COUNTDOWN_SEC } from '../config/constants.js';
-import { renderCharacter } from '../engine/CharacterEngine.js';
+import { LOBBY_COUNTDOWN_SEC } from '../config/constants.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
 import { TelegramBridge } from '../telegram/TelegramBridge.js';
+import { createInteractiveLobbyWorld, getCountdownColorPhase } from '../ui/InteractiveLobbyWorld.js';
+import { renderCurrencyHeader, renderPixelIcon } from '../ui/PixelIcons.js';
 import { showToast } from '../ui/Toast.js';
+
+const SEASON_ENTRY_STARS = 5;
+
+function renderSegmentedBar(filled, total = 12, colorMod = 'gold') {
+  return Array.from({ length: total }, (_, i) => {
+    const cls = i < filled ? `is-filled is-filled--${colorMod}` : '';
+    return `<div class="pixel-progress-seg ${cls}"></div>`;
+  }).join('');
+}
 
 export function LobbyScreen(container, nav) {
   let secondsLeft = LOBBY_COUNTDOWN_SEC;
   let intervalId = null;
+  let joinTimerId = null;
   let launched = false;
+  let lobbyWorld = null;
+  let playerCount = 0;
 
   const launchArena = () => {
     if (launched) return;
     const roundSpec = GameState.getCurrentRoundSpec();
 
     if (!GameState.season.entryPaid) {
-      const feeRes = Economy.deductEntryFee(ENTRY_FEE_CLICK);
-      if (!feeRes.ok) {
-        showToast(`Need ${ENTRY_FEE_CLICK} $CLICK! Claim Daily Spin on Home.`, 'error');
-        return;
-      }
       GameState.season.entryPaid = true;
-      showToast(`-${ENTRY_FEE_CLICK} $CLICK entry fee paid`, 'info');
     }
 
     launched = true;
     if (intervalId) clearInterval(intervalId);
+    if (joinTimerId) clearInterval(joinTimerId);
     TelegramBridge.haptic('success');
-    nav.go('arena', { roundSpec });
+
+    if (lobbyWorld) {
+      lobbyWorld.playExitTransition(() => nav.go('arena', { roundSpec }));
+    } else {
+      nav.go('arena', { roundSpec });
+    }
   };
 
   return {
     mount() {
       const roundSpec = GameState.getCurrentRoundSpec();
-      const playersJoined = GameState.season.playersRemaining;
+      playerCount = Math.max(12, Math.min(500, GameState.season.playersRemaining));
       const prizePool = GameState.season.prizePool;
       const needsFee = !GameState.season.entryPaid;
+
+      const initialSeeds = Array.from({ length: 7 }, (_, i) => ({
+        id: `season_bot_${i}`,
+        name: ['@PixelViper', '@NeonKoi', '@PinkOps', '@GoldDash', '@ZeroLag', '@Koi456', '@Dash99'][i],
+      }));
 
       container.innerHTML = `
         <div class="topbar">
           <button type="button" class="px-btn topbar-back" id="btnLobbyBack">
-            ← HOME
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HOME</span>
           </button>
-          <h2 class="topbar-title">MATCH LOBBY</h2>
-          <div class="balance-badge">🪙 ${Economy.getBalance()}</div>
+          <h2 class="topbar-title">LOBBY</h2>
+          ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
         </div>
 
-        <section class="px-card px-card--gold lobby-card">
-          <div class="mono" style="text-align:center;font-size:11px;color:var(--accent-gold);font-weight:800;">
-            ${roundSpec.subtitle.toUpperCase()}
+        <section class="lobby-world-wrap">
+          <canvas id="lobbyWorldCanvas" class="pixelated lobby-world-canvas"></canvas>
+          <div class="lobby-world-hud">
+            <span class="mono lobby-hud-chip" id="lobbyCountdown" data-testid="lobby-countdown">
+              00:${String(secondsLeft).padStart(2, '0')}
+            </span>
+            <span class="mono lobby-hud-chip lobby-hud-chip--gold">
+              ${renderPixelIcon('star', '#FFB800', 10)} ${prizePool}
+            </span>
+            <span class="mono lobby-hud-chip" id="lobbyPlayersBadge">
+              ${playerCount}/500
+            </span>
           </div>
-          <h3 style="margin:0;text-align:center;font-size:20px;font-weight:900;letter-spacing:0.04em;">
-            ${roundSpec.name.toUpperCase()}
-          </h3>
-          <div class="lobby-timer" id="lobbyCountdown" data-testid="lobby-countdown">
-            00:${String(secondsLeft).padStart(2, '0')}
-          </div>
-          <div class="mono" style="text-align:center;font-size:11px;color:var(--text-muted);">
-            AUTO-START IN ${LOBBY_COUNTDOWN_SEC}S OR TAP READY
-          </div>
-
-          <div class="stat-grid-2">
-            <div class="stat-cell">
-              <span class="stat-cell-label">PLAYERS JOINED</span>
-              <span class="stat-cell-val" style="color:var(--accent-green);">${playersJoined} / 500</span>
-            </div>
-            <div class="stat-cell">
-              <span class="stat-cell-label">PRIZE POOL</span>
-              <span class="stat-cell-val" style="color:var(--accent-gold);">${prizePool} $CLICK</span>
-            </div>
-            <div class="stat-cell">
-              <span class="stat-cell-label">ENTRY FEE</span>
-              <span class="stat-cell-val" style="color:var(--accent-pink);">
-                ${needsFee ? `${ENTRY_FEE_CLICK} $CLICK` : 'PAID ✓'}
-              </span>
-            </div>
-            <div class="stat-cell">
-              <span class="stat-cell-label">ROUND TIMER</span>
-              <span class="stat-cell-val">${roundSpec.durationSec}s</span>
+          <div class="lobby-joystick-anchor">
+            <div class="joystick-pad" id="lobbyJoyPad" aria-label="Move in Lobby">
+              <div class="joystick-knob" id="lobbyJoyKnob"></div>
             </div>
           </div>
-
-          <div class="crowd-strip">
-            <canvas id="lobbyAvatar" class="pixelated" width="48" height="48"></canvas>
-            <div style="text-align:left;">
-              <div style="font-size:13px;font-weight:800;">${GameState.playerName}</div>
-              <div class="mono" style="font-size:11px;color:var(--text-muted);">
-                ${
-                  roundSpec.gameId === 'red_light'
-                    ? 'MOVE ON GREEN · FREEZE ON RED'
-                    : 'TAP FLASHING LEFT/RIGHT BEAT · TOP 50'
-                }
-              </div>
-            </div>
+          <div class="lobby-emote-overlay">
+            <button type="button" class="px-btn emote-trigger-btn" id="btnLobbyWait" aria-label="Wait Emote">
+              ${renderPixelIcon('ready', '#00B86B', 14)}
+              <span>WAVE</span>
+            </button>
+            <button type="button" class="px-btn emote-trigger-btn" id="btnLobbyTaunt" aria-label="Taunt Emote">
+              ${renderPixelIcon('sparkle', '#FFB800', 14)}
+              <span>TAUNT</span>
+            </button>
+            <button type="button" class="px-btn emote-trigger-btn" id="btnLobbyGg" aria-label="GG Emote">
+              ${renderPixelIcon('thumbsup', '#3F8EFF', 14)}
+              <span>GG</span>
+            </button>
           </div>
         </section>
+
+        <div class="pixel-progress" id="lobbySegBar" aria-hidden="true" style="margin-top:4px;">
+          ${renderSegmentedBar(Math.round((secondsLeft / LOBBY_COUNTDOWN_SEC) * 12), 12, 'green')}
+        </div>
 
         <button
           type="button"
           class="px-btn px-btn--green px-btn--full"
           id="btnLobbyReady"
           data-testid="lobby-ready-btn"
-          style="margin-top:auto;"
         >
-          ✓ READY ${needsFee ? `(-${ENTRY_FEE_CLICK} $CLICK)` : '(ADVANCE)'}
+          ${renderPixelIcon('ready', '#FFFFFF', 16)}
+          <span>READY ${needsFee ? `(-${SEASON_ENTRY_STARS} STARS)` : '(ADVANCE)'}</span>
         </button>
       `;
 
-      const av = container.querySelector('#lobbyAvatar');
-      const ctx = av?.getContext('2d');
-      if (ctx) {
-        renderCharacter(ctx, GameState.character, 0, 0, 4, { facing: 'down', showNumber: true });
-      }
+      const canvas = container.querySelector('#lobbyWorldCanvas');
+      const padEl = container.querySelector('#lobbyJoyPad');
+      const knobEl = container.querySelector('#lobbyJoyKnob');
 
+      lobbyWorld = createInteractiveLobbyWorld({
+        canvas,
+        joystickPadEl: padEl,
+        joystickKnobEl: knobEl,
+        title: roundSpec.name,
+        subtitle: roundSpec.subtitle,
+        maxPlayers: 500,
+        totalCountdownSec: LOBBY_COUNTDOWN_SEC,
+        initialActors: initialSeeds,
+      });
+      lobbyWorld.setCountdown(secondsLeft, playerCount);
+
+      container.querySelector('#btnLobbyWait').onclick = () => {
+        lobbyWorld.triggerEmote('emote_waiting', 'emote_wait_wave');
+        TelegramBridge.haptic('light');
+      };
+      container.querySelector('#btnLobbyTaunt').onclick = () => {
+        const res = lobbyWorld.triggerEmote('emote_taunt', 'emote_taunt_point');
+        if (res.ok) TelegramBridge.haptic('light');
+      };
+      container.querySelector('#btnLobbyGg').onclick = () => {
+        const res = lobbyWorld.triggerEmote('emote_gg', 'emote_gg_basic');
+        if (res.ok) TelegramBridge.haptic('light');
+      };
       container.querySelector('#btnLobbyBack').onclick = () => nav.go('home');
       container.querySelector('#btnLobbyReady').onclick = launchArena;
 
       const timerEl = container.querySelector('#lobbyCountdown');
+      const segEl = container.querySelector('#lobbySegBar');
+      const badgeEl = container.querySelector('#lobbyPlayersBadge');
+
       intervalId = window.setInterval(() => {
         secondsLeft = Math.max(0, secondsLeft - 1);
+        lobbyWorld?.setCountdown(secondsLeft, playerCount);
+        const { phase } = getCountdownColorPhase(secondsLeft, LOBBY_COUNTDOWN_SEC);
         if (timerEl) {
           timerEl.textContent = `00:${String(secondsLeft).padStart(2, '0')}`;
+        }
+        if (segEl) {
+          const filled = Math.ceil((secondsLeft / LOBBY_COUNTDOWN_SEC) * 12);
+          const color = phase === 'red' ? 'pink' : phase === 'yellow' ? 'gold' : 'green';
+          segEl.innerHTML = renderSegmentedBar(filled, 12, color);
         }
         if (secondsLeft <= 0) {
           launchArena();
         }
       }, 1000);
+
+      // Periodic live join pop-ins
+      const joinNames = ['@bob', '@ByteFox', '@VoltKid', '@RubyMask', '@HexAce', '@Ghost007'];
+      let jIdx = 0;
+      joinTimerId = window.setInterval(() => {
+        if (launched || jIdx >= joinNames.length) return;
+        const name = joinNames[jIdx++];
+        playerCount = Math.min(500, playerCount + 1);
+        lobbyWorld?.spawnParticipant({ id: `live_${jIdx}`, name, skipCount: true }, true);
+        lobbyWorld?.setCountdown(secondsLeft, playerCount);
+        if (badgeEl) badgeEl.textContent = `${playerCount}/500`;
+      }, 2800);
     },
 
     unmount() {
+      launched = true;
+      lobbyWorld?.destroy();
+      lobbyWorld = null;
       if (intervalId) clearInterval(intervalId);
+      if (joinTimerId) clearInterval(joinTimerId);
       intervalId = null;
+      joinTimerId = null;
     },
   };
 }

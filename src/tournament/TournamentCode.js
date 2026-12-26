@@ -37,7 +37,7 @@ export function isValidPasswordFormat(code) {
 export function buildTournamentInviteLink(tournamentId, password = null) {
   const base = `https://${TOURNAMENT_BOT_URL}?startapp=tourney_${tournamentId}`;
   if (password) {
-    return `${base}?code=${encodeURIComponent(password)}`;
+    return `${base}&code=${encodeURIComponent(password)}`;
   }
   return base;
 }
@@ -45,7 +45,7 @@ export function buildTournamentInviteLink(tournamentId, password = null) {
 export function buildDisplayInviteLink(tournamentId, password = null) {
   const base = `${TOURNAMENT_BOT_URL}?startapp=tourney_${tournamentId}`;
   if (password) {
-    return `${base}?code=${password}`;
+    return `${base}&code=${password}`;
   }
   return base;
 }

@@ -83,4 +83,19 @@ export const TelegramBridge = {
       // Non-Telegram environments safely no-op
     }
   },
+
+  openInvoice(invoiceUrl, callback) {
+    try {
+      const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
+      if (tg && typeof tg.openInvoice === 'function' && invoiceUrl && /^https:\/\//.test(invoiceUrl)) {
+        tg.openInvoice(invoiceUrl, (status) => {
+          callback?.(status);
+        });
+        return true;
+      }
+    } catch {
+      // Fallback to browser pixel confirm modal
+    }
+    return false;
+  },
 };

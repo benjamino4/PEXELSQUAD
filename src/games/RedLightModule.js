@@ -26,6 +26,8 @@ import {
   velocityToFacing,
 } from '../engine/CrowdSim.js';
 import { createLightScheduler } from '../engine/LightScheduler.js';
+import { computeMovementStep } from '../engine/Movement.js';
+import { getTunables } from '../state/AdminTunables.js';
 
 export function createRedLightModule() {
   let ctxArena = null;
@@ -116,14 +118,23 @@ export function createRedLightModule() {
         doubleDoll: false,
       };
 
+      const t = arena.tunables || getTunables();
       scheduler = createLightScheduler({
         rng,
         speedMultiplier: roundSpec.speedMultiplier || 1.0,
+        greenMinMs: t.greenMinMs,
+        greenMaxMs: t.greenMaxMs,
+        transitionMinMs: t.transitionMinMs,
+        transitionMaxMs: t.transitionMaxMs,
+        redMinMs: t.redMinMs,
+        redMaxMs: t.redMaxMs,
+        fakeTurnChance: t.fakeTurnChance,
+        doubleTurnChance: t.doubleTurnChance,
       });
       lightPhase = scheduler.getPhaseLower();
       redElapsedSec = 0;
       roundElapsedSec = 0;
-      roundTimeRemaining = roundSpec.durationSec || 30;
+      roundTimeRemaining = roundSpec.durationSec || t.redLightTimerSec || 40;
       elapsedSimTime = 0;
       aiAccum = 0;
       aliveCount = countAlivePlayers(players);
@@ -151,20 +162,20 @@ export function createRedLightModule() {
       if (lightPhase === 'green') {
         return {
           phase: 'green',
-          text: `🟢 ${prefix}GREEN LIGHT — RUN!`,
+          text: `${prefix}GREEN LIGHT - RUN!`,
           rankText: `Rank #${computePlayerRank(players, localPlayer)}`,
         };
       }
       if (lightPhase === 'transition') {
         return {
           phase: 'transition',
-          text: `⚠️ ${prefix}DOLL TURNING...`,
+          text: `${prefix}THE DOLL IS TURNING`,
           rankText: `Rank #${computePlayerRank(players, localPlayer)}`,
         };
       }
       return {
         phase: 'red',
-        text: `🔴 ${prefix}RED LIGHT — FREEZE!`,
+        text: `${prefix}RED LIGHT - FREEZE!`,
         rankText: `Rank #${computePlayerRank(players, localPlayer)}`,
       };
     },
@@ -194,12 +205,17 @@ export function createRedLightModule() {
       const emitted = scheduler.step(dt * 1000);
       lightPhase = scheduler.getPhaseLower();
 
+      const t = ctxArena?.tunables || getTunables();
+      const activeFinishY = t.finishY ?? FINISH_Y;
+      const worldSize = t.worldSize ?? 2400;
+      const activeGraceMs = t.graceMs ?? RED_GRACE_MS;
+
       if (emitted) {
         if (emitted.state === 'RED') {
           redElapsedSec = scheduler.elapsedMs / 1000;
           ctxArena.simulator?.resetRedValidation();
-          const failRate = roundSpec?.doubleDoll ? 0.35 : 0.3;
-          rerollCrowdRedReactions(players, failRate, rng);
+          const failRate = roundSpec?.doubleDoll ? Math.min(1, (t.aiFailRate ?? 0.3) + 0.05) : (t.aiFailRate ?? 0.3);
+          rerollCrowdRedReactions(players, failRate, rng, t.aiDelayMinMs ?? 80, t.aiDelayMaxMs ?? 200);
         } else {
           redElapsedSec = 0;
           ctxArena.simulator?.resetRedValidation();
@@ -210,41 +226,49 @@ export function createRedLightModule() {
         redElapsedSec = 0;
       }
 
-      // Local player movement
+      // Local player movement via Movement.js (arcade_snap default)
       if (localPlayer.alive && !localPlayer.survived) {
-        let ix = input.moveX || 0;
-        let iy = input.moveY || 0;
-        const mag = Math.hypot(ix, iy);
-        if (mag > 1) {
-          ix /= mag;
-          iy /= mag;
-        }
-
         const prevX = localPlayer.x;
         const prevY = localPlayer.y;
 
-        if (!input.holdStill && mag > 0.02) {
-          const speed = input.overrideSpeed || MAX_SPEED;
-          const candX = prevX + ix * speed * dt;
-          const candY = prevY + iy * speed * dt;
+        if (!input.holdStill) {
+          const speed = input.overrideSpeed || t.playerSpeed || MAX_SPEED;
+          const step = computeMovementStep({
+            x: prevX,
+            y: prevY,
+            inputX: input.moveX || 0,
+            inputY: input.moveY || 0,
+            dt,
+            speed,
+            mode: t.movementMode || 'arcade_snap',
+            worldW: worldSize,
+            worldH: worldSize,
+            spriteSize: PLAYER_SIZE,
+            facingFallback: localPlayer.facing,
+          });
 
-          const checked = this.validateMove({ x: prevX, y: prevY }, { x: candX, y: candY }, dt);
-          localPlayer.x = checked.x;
-          localPlayer.y = checked.y;
-          clampPlayerToWorld(localPlayer);
+          if (step.moved) {
+            const checked = this.validateMove({ x: prevX, y: prevY }, { x: step.x, y: step.y }, dt);
+            localPlayer.x = t.movementMode === 'smooth' ? checked.x : Math.round(checked.x);
+            localPlayer.y = t.movementMode === 'smooth' ? checked.y : Math.round(checked.y);
+            clampPlayerToWorld(localPlayer, worldSize, worldSize);
 
-          if (checked.accepted) {
-            const dist = Math.hypot(localPlayer.x - prevX, localPlayer.y - prevY);
-            localPlayer.velSpeed = dt > 0 ? dist / dt : 0;
-            localPlayer.moveDist += dist;
-            localPlayer.bobOffset = Math.floor(localPlayer.moveDist / 10) % 2 === 0 ? 0 : -2;
-            localPlayer.facing = velocityToFacing(ix, iy, localPlayer.facing);
+            if (checked.accepted) {
+              const dist = Math.hypot(localPlayer.x - prevX, localPlayer.y - prevY);
+              localPlayer.velSpeed = dt > 0 ? dist / dt : 0;
+              localPlayer.moveDist += dist;
+              localPlayer.bobOffset = Math.floor(localPlayer.moveDist / 10) % 2 === 0 ? 0 : -2;
+              localPlayer.facing = step.facing;
+            } else {
+              localPlayer.velSpeed = 0;
+              localPlayer.bobOffset = 0;
+            }
           } else {
             localPlayer.velSpeed = 0;
             localPlayer.bobOffset = 0;
           }
 
-          if (localPlayer.y <= FINISH_Y) {
+          if (localPlayer.y <= activeFinishY) {
             localPlayer.survived = true;
             localPlayer.velSpeed = 0;
             localPlayer.bobOffset = 0;
@@ -269,7 +293,7 @@ export function createRedLightModule() {
         // RED light anti-cheat position delta enforcement (ignores client holdStill spoof)
         if (lightPhase === 'red') {
           const graceMs = redElapsedSec * 1000;
-          if (graceMs >= RED_GRACE_MS) {
+          if (graceMs >= activeGraceMs) {
             if (ctxArena.simulator && !ctxArena.simulator.redAnchorPos) {
               ctxArena.simulator.redAnchorPos = { x: prevX, y: prevY };
             }
@@ -282,24 +306,33 @@ export function createRedLightModule() {
         }
       }
 
-      // 10Hz sleeping-margin Crowd AI update
+      // 10Hz (6Hz LOW) sleeping-margin Crowd AI update
+      const tickInterval = ctxArena?.qualityMode === 'LOW' ? 1 / 6 : AI_TICK_INTERVAL;
       aiAccum += dt;
-      if (aiAccum >= AI_TICK_INTERVAL) {
-        const aiDt = AI_TICK_INTERVAL;
-        aiAccum = Math.min(AI_TICK_INTERVAL, aiAccum - AI_TICK_INTERVAL);
-        const redCheck = lightPhase === 'red' && redElapsedSec * 1000 >= RED_GRACE_MS;
+      if (aiAccum >= tickInterval) {
+        const aiDt = tickInterval;
+        aiAccum = Math.min(tickInterval, aiAccum - tickInterval);
+        const redCheck = lightPhase === 'red' && redElapsedSec * 1000 >= activeGraceMs;
         const speedMult = roundSpec?.speedMultiplier || 1.0;
 
         for (let i = 0; i < players.length; i++) {
           const p = players[i];
           if (p.isLocal || !p.alive) continue;
-          if (!isWithinWakeMargin(p, ctxArena.camera, ctxArena.viewWorldW, ctxArena.viewWorldH)) {
+          if (
+            !isWithinWakeMargin(
+              p,
+              ctxArena.camera,
+              ctxArena.viewWorldW,
+              ctxArena.viewWorldH,
+              ctxArena?.qualityMode
+            )
+          ) {
             p.velSpeed = 0;
             p.bobOffset = 0;
             continue;
           }
 
-          if (p.survived || p.y <= FINISH_Y) {
+          if (p.survived || p.y <= activeFinishY) {
             p.survived = true;
             p.velSpeed = 0;
             p.bobOffset = 0;
@@ -318,7 +351,7 @@ export function createRedLightModule() {
           const dy = -p.speed * Math.min(1.2, speedMult) * aiDt;
           p.x += dx;
           p.y += dy;
-          clampPlayerToWorld(p);
+          clampPlayerToWorld(p, worldSize, worldSize);
 
           const stepDist = Math.hypot(dx, dy);
           p.velSpeed = stepDist / aiDt;
@@ -326,7 +359,7 @@ export function createRedLightModule() {
           p.bobOffset = Math.floor(p.moveDist / 10) % 2 === 0 ? 0 : -2;
           p.facing = velocityToFacing(dx, dy, 'up');
 
-          if (p.y <= FINISH_Y) {
+          if (p.y <= activeFinishY) {
             p.survived = true;
             p.velSpeed = 0;
             p.bobOffset = 0;
@@ -369,7 +402,11 @@ export function createRedLightModule() {
           ]
         : [{ x: DOLL_X, y: DOLL_Y }];
 
-      const dollSprite = getDollSprite(lightPhase);
+      const renderDollPhase =
+        lightPhase === 'green' && scheduler?.isFakeTwitchActive?.()
+          ? 'transition'
+          : lightPhase;
+      const dollSprite = getDollSprite(renderDollPhase);
       const dollDrawSize = Math.round(96 * zoom);
       const dollHalf = dollDrawSize >> 1;
 

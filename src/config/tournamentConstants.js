@@ -4,87 +4,154 @@
  */
 
 export const TOURNAMENT_TIERS = {
-  MICRO: {
-    id: 'MICRO',
-    name: 'MICRO',
-    subtitle: 'Skill / Duel Pool',
+  T2_10: {
+    id: 'T2_10',
+    name: '2-10 DUEL',
+    rangeLabel: '2-10 PLAYERS',
+    subtitle: 'Free Starter Room',
     badgeColor: '#00B86B',
     badgeBg: 'rgba(0, 184, 107, 0.16)',
-    minPlayers: 5,
-    minCap: 10,
-    maxCap: 50,
-    defaultMaxPlayers: 24,
+    minPlayers: 2,
+    minCap: 2,
+    maxCap: 10,
+    defaultMaxPlayers: 10,
     hostFee: 0,
+    hostFeeStars: 0,
     countdownSec: 15,
     autoStart: true,
     allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo'],
   },
-  SMALL: {
-    id: 'SMALL',
-    name: 'SMALL',
-    subtitle: 'Team / Social Pool',
+  T10_50: {
+    id: 'T10_50',
+    name: '10-50 SQUAD',
+    rangeLabel: '10-50 PLAYERS',
+    subtitle: 'Squad Survival',
     badgeColor: '#3F8EFF',
     badgeBg: 'rgba(63, 142, 255, 0.16)',
     minPlayers: 5,
-    minCap: 50,
-    maxCap: 100,
-    defaultMaxPlayers: 64,
-    hostFee: 25,
+    minCap: 10,
+    maxCap: 50,
+    defaultMaxPlayers: 30,
+    hostFee: 20,
+    hostFeeStars: 20,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: [
-      'red_light_classic',
-      'rhythm_sprint_classic',
-      'red_light_turbo',
-      'rhythm_sprint_hyper',
-    ],
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
   },
-  MEDIUM: {
-    id: 'MEDIUM',
-    name: 'MEDIUM',
-    subtitle: 'Crowd Chaos Pool',
+  T50_100: {
+    id: 'T50_100',
+    name: '50-100 ARENA',
+    rangeLabel: '50-100 PLAYERS',
+    subtitle: 'Team Clash',
+    badgeColor: '#00E5FF',
+    badgeBg: 'rgba(0, 229, 255, 0.16)',
+    minPlayers: 5,
+    minCap: 50,
+    maxCap: 100,
+    defaultMaxPlayers: 80,
+    hostFee: 40,
+    hostFeeStars: 40,
+    countdownSec: 15,
+    autoStart: true,
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
+  },
+  T100_200: {
+    id: 'T100_200',
+    name: '100-200 CUP',
+    rangeLabel: '100-200 PLAYERS',
+    subtitle: 'Crowd Heat',
+    badgeColor: '#9B4DFF',
+    badgeBg: 'rgba(155, 77, 255, 0.16)',
+    minPlayers: 5,
+    minCap: 100,
+    maxCap: 200,
+    defaultMaxPlayers: 150,
+    hostFee: 60,
+    hostFeeStars: 60,
+    countdownSec: 15,
+    autoStart: true,
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double'],
+  },
+  T200_300: {
+    id: 'T200_300',
+    name: '200-300 ROYALE',
+    rangeLabel: '200-300 PLAYERS',
+    subtitle: 'Mass Elimination',
     badgeColor: '#FF8C42',
     badgeBg: 'rgba(255, 140, 66, 0.16)',
     minPlayers: 5,
-    minCap: 100,
+    minCap: 200,
     maxCap: 300,
-    defaultMaxPlayers: 180,
-    hostFee: 50,
+    defaultMaxPlayers: 250,
+    hostFee: 80,
+    hostFeeStars: 80,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: [
-      'red_light_classic',
-      'rhythm_sprint_classic',
-      'red_light_turbo',
-      'rhythm_sprint_hyper',
-      'red_light_double',
-    ],
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double'],
   },
-  MEGA: {
-    id: 'MEGA',
-    name: 'MEGA',
-    subtitle: 'Mass Elimination Pool',
+  T300_400: {
+    id: 'T300_400',
+    name: '300-400 CHAOS',
+    rangeLabel: '300-400 PLAYERS',
+    subtitle: 'Pro Stadium',
+    badgeColor: '#FFB800',
+    badgeBg: 'rgba(255, 184, 0, 0.16)',
+    minPlayers: 5,
+    minCap: 300,
+    maxCap: 400,
+    defaultMaxPlayers: 350,
+    hostFee: 100,
+    hostFeeStars: 100,
+    countdownSec: 15,
+    autoStart: true,
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
+  },
+  T400_500: {
+    id: 'T400_500',
+    name: '400-500 MEGA',
+    rangeLabel: '400-500 PLAYERS',
+    subtitle: 'Mega Elimination',
     badgeColor: '#FF2D7A',
     badgeBg: 'rgba(255, 45, 122, 0.16)',
     minPlayers: 5,
-    minCap: 300,
+    minCap: 400,
     maxCap: 500,
-    defaultMaxPlayers: 400,
-    hostFee: 100,
+    defaultMaxPlayers: 450,
+    hostFee: 120,
+    hostFeeStars: 120,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: [
-      'red_light_classic',
-      'rhythm_sprint_classic',
-      'red_light_turbo',
-      'rhythm_sprint_hyper',
-      'red_light_double',
-      'rhythm_sprint_blitz',
-    ],
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
+  },
+  T500_1000: {
+    id: 'T500_1000',
+    name: '500-1000 TITAN',
+    rangeLabel: '500-1000 PLAYERS',
+    subtitle: 'Championship Tier',
+    badgeColor: '#E63946',
+    badgeBg: 'rgba(230, 57, 70, 0.16)',
+    minPlayers: 5,
+    minCap: 500,
+    maxCap: 1000,
+    defaultMaxPlayers: 750,
+    hostFee: 200,
+    hostFeeStars: 200,
+    countdownSec: 15,
+    autoStart: true,
+    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
   },
 };
 
-export const TIER_ORDER = ['MICRO', 'SMALL', 'MEDIUM', 'MEGA'];
+export const TIER_ORDER = [
+  'T2_10',
+  'T10_50',
+  'T50_100',
+  'T100_200',
+  'T200_300',
+  'T300_400',
+  'T400_500',
+  'T500_1000',
+];
 
 export const TOURNAMENT_GAMES = {
   red_light_classic: {
@@ -170,37 +237,57 @@ export const TOURNAMENT_GAMES = {
   },
 };
 
-export const ENTRY_FEE_OPTIONS = [5, 10, 15, 20, 50];
+export const ENTRY_FEE_OPTIONS = [0, 5, 10, 15, 20, 50];
+export const HOST_FUNDING_OPTIONS = [0, 20, 50, 100, 200];
+export const GIFT_TIERS = [500, 250, 150, 100, 50, 25, 15];
+export const TREASURY_RATE = 0.1;
+export const WINNERS_RATE = 0.9;
 
 export const PRIZE_SPLITS = {
   top1: {
     id: 'top1',
-    label: 'Top 1 (90%)',
+    label: 'TOP 1',
     shortLabel: '90% Winner Take All',
     weights: [1.0],
+    pcts: [100],
   },
   top3: {
     id: 'top3',
-    label: 'Top 3 (50-30-20)',
-    shortLabel: '50% / 30% / 20%',
+    label: 'TOP 3',
+    shortLabel: '50 / 30 / 20',
     weights: [0.5, 0.3, 0.2],
+    pcts: [50, 30, 20],
+  },
+  top5: {
+    id: 'top5',
+    label: 'TOP 5',
+    shortLabel: '35 / 25 / 15 / 15 / 10',
+    weights: [0.35, 0.25, 0.15, 0.15, 0.1],
+    pcts: [35, 25, 15, 15, 10],
   },
   top10: {
     id: 'top10',
-    label: 'Top 10 Linear',
-    shortLabel: 'Top 10 Linear Ladder',
+    label: 'TOP 10',
+    shortLabel: 'Top 10 Linear',
     weights: [10 / 55, 9 / 55, 8 / 55, 7 / 55, 6 / 55, 5 / 55, 4 / 55, 3 / 55, 2 / 55, 1 / 55],
+    pcts: [18, 16, 15, 13, 11, 9, 7, 5, 4, 2],
+  },
+  custom: {
+    id: 'custom',
+    label: 'CUSTOM',
+    shortLabel: 'Custom % (sum 100)',
+    weights: [0.5, 0.3, 0.2],
+    pcts: [50, 30, 20],
   },
 };
 
 export const VISIBILITY_OPTIONS = [
   { id: 'public', label: 'PUBLIC', desc: 'Visible in global Tournament Hub feed' },
-  { id: 'private', label: 'PRIVATE', desc: 'Hidden from feed · Invite link or code only' },
-  { id: 'group', label: 'GROUP-ONLY', desc: 'Shared inside your Telegram squad chat' },
+  { id: 'private', label: 'PRIVATE', desc: 'Hidden from feed · Link + password only' },
 ];
 
 export const PASSWORD_MAX_ATTEMPTS = 3;
 export const PASSWORD_COOLDOWN_MS = 10000;
 
-export const LOBBY_REACTIONS = ['👍', '🔥', '😱', '💀'];
+export const LOBBY_REACTIONS = ['thumbsup', 'fire', 'shock', 'skull'];
 export const TOURNAMENT_BOT_URL = 't.me/YourBot/app';

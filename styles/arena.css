@@ -1,14 +1,14 @@
 /**
- * arena.css — Fullscreen Arena canvas, peripheral state glow, HUD counters,
- * 80x80 minimap, virtual joystick, Rhythm Sprint LEFT/RIGHT tap buttons,
- * Death Card overlay, and performance debug telemetry strip.
+ * arena.css — True pixel-art Arena HUD, flat peripheral state border,
+ * black-bordered minimap with corner pips, pixelated diamond joystick base
+ * with square knob, hard-outlined state banner, and checker death overlay.
  */
 
 .arena-screen {
   position: relative;
   width: 100%;
   height: 100%;
-  background-color: var(--bg-void);
+  background-color: #0B0E14;
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -23,23 +23,23 @@
   image-rendering: crisp-edges;
 }
 
+/* Hard flat state border (zero smooth glow blur) */
 .arena-glow {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition: box-shadow 180ms ease;
 }
 
 .arena-glow--green {
-  box-shadow: inset 0 0 0 3px rgba(0, 184, 107, 0.55), inset 0 0 32px rgba(0, 184, 107, 0.16);
+  box-shadow: inset 0 0 0 4px #00B86B;
 }
 
 .arena-glow--transition {
-  box-shadow: inset 0 0 0 3px rgba(255, 184, 0, 0.6), inset 0 0 32px rgba(255, 184, 0, 0.16);
+  box-shadow: inset 0 0 0 4px #FFB800;
 }
 
 .arena-glow--red {
-  box-shadow: inset 0 0 0 3px rgba(255, 45, 122, 0.78), inset 0 0 42px rgba(255, 45, 122, 0.24);
+  box-shadow: inset 0 0 0 6px #FF2D7A;
 }
 
 .arena-flash {
@@ -47,7 +47,6 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 140ms ease;
 }
 
 .arena-flash.is-green {
@@ -68,7 +67,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 10px;
+  padding: 12px;
 }
 
 .hud-top {
@@ -85,14 +84,15 @@
 }
 
 .hud-box {
-  background-color: rgba(11, 14, 20, 0.88);
-  border: 2px solid var(--border-pixel);
-  border-radius: 6px;
+  background-color: #12161E;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 2px #2D3A54, 2px 2px 0 #000000;
   padding: 4px 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--text-main);
+  font-size: 9px;
+  font-weight: 700;
+  color: #FFFFFF;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -108,77 +108,127 @@
 .hud-timer {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background-color: rgba(11, 14, 20, 0.9);
-  border: 2px solid var(--border-pixel);
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 900;
-  color: var(--text-main);
+  gap: 8px;
+  background-color: #12161E;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 2px #2D3A54, 2px 2px 0 #000000;
+  padding: 4px 8px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: #FFFFFF;
+}
+
+.hud-timer-pip {
+  width: 8px;
+  height: 8px;
+  background-color: #00B86B;
+  border: 2px solid #000000;
+  flex-shrink: 0;
 }
 
 .hud-round {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background-color: rgba(11, 14, 20, 0.84);
-  border: 2px solid rgba(45, 58, 84, 0.7);
-  border-radius: 4px;
-  padding: 2px 7px;
+  background-color: #0B0E14;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 1px #2D3A54;
+  padding: 4px 8px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 8px;
   font-weight: 700;
-  color: var(--text-muted);
+  color: #8F9BBF;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
+/* Minimap frame with corner pips */
+.hud-minimap-frame {
+  position: relative;
+  padding: 2px;
+  background-color: #000000;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 2px #2D3A54, 4px 4px 0 #000000;
+  flex-shrink: 0;
+}
+
+.hud-minimap-frame::before,
+.hud-minimap-frame::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background-color: #FFB800;
+  z-index: 2;
+}
+
+.hud-minimap-frame::before {
+  top: -2px;
+  left: -2px;
+  box-shadow: 84px 0 0 #FFB800;
+}
+
+.hud-minimap-frame::after {
+  bottom: -2px;
+  left: -2px;
+  box-shadow: 84px 0 0 #FFB800;
+}
+
 .hud-minimap {
+  display: block;
   width: 80px;
   height: 80px;
-  border: 2px solid var(--border-pixel);
-  border-radius: 6px;
-  background-color: rgba(11, 14, 20, 0.9);
+  background-color: #0B0E14;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  flex-shrink: 0;
 }
 
 .hud-banner-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .hud-banner {
-  background-color: rgba(11, 14, 20, 0.92);
-  border: 2px solid var(--accent-green);
-  border-radius: 6px;
-  padding: 5px 12px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  color: var(--accent-green);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: #00B86B;
+  border: 2px solid #000000;
+  box-shadow: inset 0 2px 0 #36E299, 4px 4px 0 #000000;
+  padding: 8px 12px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  text-shadow:
+    -1px -1px 0 #000000,
+    1px -1px 0 #000000,
+    -1px 1px 0 #000000,
+    1px 1px 0 #000000,
+    0 2px 0 #000000;
   white-space: nowrap;
 }
 
 .hud-banner--transition {
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+  background-color: #FFB800;
+  box-shadow: inset 0 2px 0 #FFE066, 4px 4px 0 #000000;
+  color: #0B0E14;
+  text-shadow: none;
 }
 
 .hud-banner--red {
-  border-color: var(--accent-pink);
-  color: var(--accent-pink);
+  background-color: #FF2D7A;
+  box-shadow: inset 0 2px 0 #FF76A9, 4px 4px 0 #000000;
+  color: #FFFFFF;
 }
 
-/* Bottom controls & debug telemetry */
+/* Bottom controls & debug strip */
 .hud-bottom {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hud-controls-row {
@@ -192,24 +242,24 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hud-right-stack {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hud-btn-mini {
   pointer-events: auto;
   min-height: 44px;
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: 9px;
 }
 
-/* Virtual Joystick */
+/* Pixelated Diamond Joystick with Square Knob */
 .joystick-row {
   display: flex;
   align-items: center;
@@ -221,9 +271,15 @@
   position: relative;
   width: 84px;
   height: 84px;
-  border-radius: 50%;
-  border: 2px solid rgba(45, 58, 84, 0.9);
-  background-color: rgba(18, 22, 30, 0.45);
+  background-color: rgba(18, 22, 30, 0.85);
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 2px #2D3A54, 4px 4px 0 #000000;
+  clip-path: polygon(
+    24px 0, calc(100% - 24px) 0,
+    100% 24px, 100% calc(100% - 24px),
+    calc(100% - 24px) 100%, 24px 100%,
+    0 calc(100% - 24px), 0 24px
+  );
   display: flex;
   align-items: center;
   justify-content: center;
@@ -235,35 +291,34 @@
 
 .joystick-ring {
   pointer-events: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 2px solid rgba(45, 58, 84, 0.65);
+  width: 44px;
+  height: 44px;
+  border: 2px dashed #2D3A54;
 }
 
 .joystick-knob {
   pointer-events: none;
   position: absolute;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.28);
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  width: 28px;
+  height: 28px;
+  background-color: #FFB800;
+  border: 2px solid #000000;
+  box-shadow: inset 0 2px 0 #FFE066, inset 0 -2px 0 #996E00, 2px 2px 0 #000000;
 }
 
 .hud-readout {
-  background-color: rgba(11, 14, 20, 0.82);
-  border: 1px solid rgba(45, 58, 84, 0.8);
-  border-radius: 4px;
-  padding: 3px 6px;
+  background-color: #12161E;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 1px #2D3A54, 2px 2px 0 #000000;
+  padding: 4px 8px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
-  color: var(--text-main);
+  color: #FFFFFF;
   white-space: nowrap;
 }
 
-/* Rhythm Sprint LEFT & RIGHT tap buttons */
+/* Rhythm Sprint LEFT & RIGHT pixelated pop-in/disappear tap zones */
 .rhythm-controls {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -272,38 +327,81 @@
   pointer-events: auto;
 }
 
-.rhythm-tap-btn {
-  min-height: 68px;
-  border: 2px solid var(--border-pixel);
-  border-radius: 8px;
-  background-color: rgba(18, 22, 30, 0.9);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  box-shadow: 0 4px 0 #05070B;
-  cursor: pointer;
+.rhythm-zone {
+  position: relative;
+  min-height: 76px;
+  border: 2px dashed #2D3A54;
+  background-color: rgba(11, 14, 20, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
   touch-action: manipulation;
-  transition: transform 80ms ease, border-color 80ms ease, background-color 80ms ease;
+  cursor: pointer;
 }
 
-.rhythm-tap-btn:active {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #05070B;
+.rhythm-zone.is-hit-flash {
+  background-color: rgba(0, 184, 107, 0.45);
+  border: 2px solid #00B86B;
+}
+
+.rhythm-zone.is-wrong-shake {
+  background-color: rgba(230, 57, 70, 0.42);
+  border: 2px solid #E63946;
+  animation: rhythmShake 240ms steps(4, end);
+}
+
+@keyframes rhythmShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-4px); }
+}
+
+.rhythm-tap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 68px;
+  border: 2px solid #000000;
+  background-color: #00B86B;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 #000000;
+  box-shadow: inset 0 3px 0 #36E299, inset 0 -3px 0 #006E40, 0 4px 0 #000000;
+  cursor: pointer;
+  touch-action: manipulation;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .rhythm-tap-btn.is-cue {
-  border-color: var(--accent-green);
-  background-color: rgba(0, 184, 107, 0.34);
-  color: #FFFFFF;
-  box-shadow: 0 4px 0 var(--accent-green-dark), 0 0 16px rgba(0, 184, 107, 0.45);
+  visibility: visible;
+  pointer-events: auto;
+  animation: rhythmPopIn 90ms steps(3, end);
 }
 
-.rhythm-tap-btn.is-stunned {
-  border-color: var(--accent-pink);
-  background-color: rgba(255, 45, 122, 0.24);
-  color: #FF8FB8;
+.rhythm-tap-btn.is-right-cue {
+  background-color: #FFB800;
+  color: #0B0E14;
+  text-shadow: none;
+  box-shadow: inset 0 3px 0 #FFE066, inset 0 -3px 0 #996E00, 0 4px 0 #000000;
+}
+
+.rhythm-tap-btn:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+@keyframes rhythmPopIn {
+  0% { transform: scale(0.75); }
+  66% { transform: scale(1.06); }
+  100% { transform: scale(1); }
 }
 
 .hud-debug {
@@ -311,26 +409,32 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background-color: rgba(11, 14, 20, 0.84);
-  border: 1px solid rgba(45, 58, 84, 0.7);
-  border-radius: 4px;
-  padding: 2px 6px;
+  background-color: #0B0E14;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 1px #2D3A54;
+  padding: 4px 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--text-muted);
+  font-size: 8px;
+  color: #8F9BBF;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-/* Death Card Overlay inside Arena */
+/* Death Card Overlay inside Arena (checker dither, zero blur) */
 .death-overlay {
   position: absolute;
   inset: 0;
   z-index: 40;
-  background-color: rgba(11, 14, 20, 0.92);
+  background-color: rgba(11, 14, 20, 0.86);
+  background-image: repeating-conic-gradient(
+    rgba(0, 0, 0, 0.45) 0% 25%,
+    transparent 0% 50%
+  );
+  background-size: 8px 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 12px;
 }
 
 .death-overlay[hidden] {
@@ -339,15 +443,14 @@
 
 .death-card {
   width: 100%;
-  max-width: 332px;
-  background-color: var(--bg-panel);
-  border: 2px solid var(--accent-pink);
-  border-radius: 8px;
-  padding: 14px;
-  box-shadow: 0 6px 0 #05070B;
+  max-width: 344px;
+  background-color: #12161E;
+  border: 4px solid #000000;
+  box-shadow: inset 0 0 0 2px #FF2D7A, 8px 8px 0 #000000;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 12px;
 }

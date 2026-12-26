@@ -1,0 +1,257 @@
+/* wallet.css — Chunky pixel styling for WalletScreen & NumberAuctionScreen */
+
+.wallet-notice {
+  background: #1a1f2c;
+  border: 2px solid #000000;
+  box-shadow: 4px 4px 0 #000000;
+  padding: 8px;
+  font-size: 7px;
+  line-height: 1.6;
+  color: #ffb800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.wallet-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wallet-stat-card {
+  background: #0b0e14;
+  border: 2px solid #000000;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wallet-stat-label {
+  font-size: 7px;
+  color: #8f9bbf;
+  text-transform: uppercase;
+}
+
+.wallet-stat-val {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.wallet-row {
+  background: #0b0e14;
+  border: 2px solid #000000;
+  padding: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 8px;
+}
+
+.wallet-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wallet-row-title {
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.wallet-row-sub {
+  font-size: 7px;
+  color: #8f9bbf;
+}
+
+.fairplay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fairplay-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 7px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+/* Auction Tabs & Cards */
+.auction-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.auction-tab {
+  min-height: 44px;
+  padding: 4px 2px;
+  font-family: var(--font-display);
+  font-size: 6px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  background: #12161e;
+  color: #8f9bbf;
+  border: 2px solid #000000;
+  box-shadow: 0 3px 0 #000000;
+  cursor: pointer;
+}
+
+.auction-tab.is-active {
+  background: #ffb800;
+  color: #0b0e14;
+}
+
+.auction-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auction-card {
+  background: #12161e;
+  border: 2px solid #000000;
+  box-shadow: 4px 4px 0 #000000;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auction-card--iconic {
+  border-color: #ffb800;
+}
+
+.auction-card--legendary {
+  border-color: #ff2d7a;
+}
+
+.auction-card--lucky {
+  border-color: #00b86b;
+}
+
+.auction-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auction-plate {
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #0b0e14;
+  background: #ffb800;
+  border: 2px solid #000000;
+  box-shadow: 3px 3px 0 #000000;
+  padding: 8px 12px;
+  min-width: 96px;
+  text-align: center;
+}
+
+.auction-card--legendary .auction-plate {
+  background: #ff2d7a;
+  color: #ffffff;
+}
+
+.auction-card--lucky .auction-plate {
+  background: #00b86b;
+  color: #0b0e14;
+}
+
+.auction-card--mid .auction-plate {
+  background: #00e5ff;
+  color: #0b0e14;
+}
+
+.auction-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auction-tier-badge {
+  display: inline-block;
+  font-size: 7px;
+  padding: 2px 6px;
+  border: 2px solid #000000;
+  background: #1a1f2c;
+  color: #ffffff;
+  text-transform: uppercase;
+  width: fit-content;
+}
+
+.auction-extended-badge {
+  display: inline-block;
+  font-size: 7px;
+  padding: 2px 6px;
+  border: 2px solid #000000;
+  background: #e63946;
+  color: #ffffff;
+  text-transform: uppercase;
+  animation: pxFlash 0.6s steps(2, end) infinite;
+}
+
+.auction-forsale-badge {
+  display: inline-block;
+  font-size: 7px;
+  padding: 2px 6px;
+  border: 2px solid #000000;
+  background: #00b86b;
+  color: #0b0e14;
+  text-transform: uppercase;
+}
+
+@keyframes pxFlash {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.auction-stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #0b0e14;
+  border: 2px solid #000000;
+  padding: 6px 8px;
+  font-size: 8px;
+}
+
+.auction-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+}
+
+.auction-btn-row .px-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 7px;
+}
+
+.bid-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}

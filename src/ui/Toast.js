@@ -1,7 +1,9 @@
 /**
- * Toast.js — Slide-up pixel toast notifications anchored to #toast-root.
+ * Toast.js — Slide-in pixel toast notifications anchored to #toast-root.
  * Types: 'info' | 'success' | 'error' | 'gold'.
  */
+
+import { renderPixelIcon } from './PixelIcons.js';
 
 let toastCounter = 0;
 
@@ -10,10 +12,28 @@ export function showToast(message, type = 'info', durationMs = 2400) {
   const root = document.getElementById('toast-root');
   if (!root) return;
 
+  const iconName =
+    type === 'success'
+      ? 'check'
+      : type === 'error'
+      ? 'cross'
+      : type === 'gold'
+      ? 'coin'
+      : 'warning';
+  const iconColor =
+    type === 'success'
+      ? '#00B86B'
+      : type === 'error'
+      ? '#E63946'
+      : type === 'gold'
+      ? '#FFB800'
+      : '#3F8EFF';
+
   const el = document.createElement('div');
   el.className = `toast-item toast-item--${type}`;
   el.dataset.toastId = String(++toastCounter);
-  el.textContent = message;
+  el.innerHTML = `${renderPixelIcon(iconName, iconColor, 16)}<span></span>`;
+  el.querySelector('span').textContent = message;
   root.appendChild(el);
 
   while (root.children.length > 3) {
@@ -24,6 +44,6 @@ export function showToast(message, type = 'info', durationMs = 2400) {
     el.classList.add('is-hiding');
     window.setTimeout(() => {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 200);
+    }, 180);
   }, durationMs);
 }

@@ -8,14 +8,14 @@ import { TelegramBridge } from '../telegram/TelegramBridge.js';
 import { sanitizePasswordInput } from '../tournament/TournamentCode.js';
 import { TournamentManager } from '../tournament/TournamentManager.js';
 import { TournamentStore } from '../tournament/TournamentStore.js';
-import { renderPixelSvgIcon } from './TournamentCard.js';
+import { renderPixelIcon } from './PixelIcons.js';
 import { showToast } from './Toast.js';
 
 const KEYPAD_KEYS = [
   '1', '2', '3', '4', '5', '6',
   '7', '8', '9', '0', 'A', 'B',
   'C', 'D', 'E', 'F', 'K', 'M',
-  'P', 'R', 'S', 'W', '⌫', 'CLR',
+  'P', 'R', 'S', 'W', 'DEL', 'CLR',
 ];
 
 export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
@@ -36,17 +36,17 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
   modalRoot.innerHTML = `
     <div class="modal-box pw-modal" id="pwModalBox" data-testid="password-modal">
       <div class="pw-header">
-        ${renderPixelSvgIcon('lock', '#FFB800', 22)}
-        <div class="mono" style="font-size:13px;font-weight:900;color:#FFB800;">
+        ${renderPixelIcon('lock', '#FFB800', 20, 'px-svg--pulse')}
+        <div class="mono" style="font-size:10px;font-weight:700;color:#FFB800;">
           PRIVATE ROOM · ${tournament.id}
         </div>
       </div>
 
-      <div style="font-size:14px;font-weight:800;text-align:center;">
+      <div style="font-family:var(--font-display);font-size:10px;line-height:1.4;text-align:center;">
         ${tournament.name}
       </div>
-      <div class="mono" style="font-size:11px;color:var(--text-muted);text-align:center;">
-        ENTER 4–8 CHAR ACCESS CODE
+      <div class="mono" style="font-size:8px;color:var(--text-muted);text-align:center;">
+        ENTER 4-8 CHAR ACCESS CODE
       </div>
 
       <input
@@ -55,13 +55,13 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
         class="pw-input mono"
         data-testid="password-input"
         maxlength="8"
-        placeholder="E.G. K7M3P9"
+        placeholder="K7M3P9"
         autocomplete="off"
         spellcheck="false"
       />
 
       <div class="pw-status mono" id="pwStatus" data-testid="password-status">
-        3 ATTEMPTS BEFORE 10s COOLDOWN
+        3 ATTEMPTS BEFORE 10S COOLDOWN
       </div>
 
       <div class="pw-keypad" id="pwKeypad" aria-label="Pixel Code Keypad">
@@ -72,10 +72,12 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
 
       <div class="pw-actions">
         <button type="button" class="px-btn" id="pwCancelBtn" data-testid="password-cancel-btn">
-          CANCEL
+          ${renderPixelIcon('cross', '#FF2D7A', 14)}
+          <span>CANCEL</span>
         </button>
         <button type="button" class="px-btn px-btn--green" id="pwSubmitBtn" data-testid="password-submit-btn">
-          UNLOCK →
+          ${renderPixelIcon('play', '#FFFFFF', 14)}
+          <span>UNLOCK</span>
         </button>
       </div>
     </div>
@@ -92,7 +94,7 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
     if (lock.lockedUntil && now < lock.lockedUntil) {
       const sec = Math.max(1, Math.ceil((lock.lockedUntil - now) / 1000));
       submitBtn.disabled = true;
-      statusEl.textContent = `COOLDOWN ACTIVE · WAIT ${sec}s`;
+      statusEl.textContent = `COOLDOWN ACTIVE · WAIT ${sec}S`;
       statusEl.style.color = '#FF2D7A';
       return true;
     }
@@ -101,7 +103,7 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
       statusEl.textContent = `ATTEMPTS LEFT: ${Math.max(0, 3 - lock.attempts)} / 3`;
       statusEl.style.color = '#FFB800';
     } else {
-      statusEl.textContent = '3 ATTEMPTS BEFORE 10s COOLDOWN';
+      statusEl.textContent = '3 ATTEMPTS BEFORE 10S COOLDOWN';
       statusEl.style.color = 'var(--text-muted)';
     }
     return false;
@@ -120,7 +122,7 @@ export function openPasswordModal(tournament, { onSuccess, onCancel } = {}) {
   modalRoot.querySelectorAll('.pw-key').forEach((btn) => {
     btn.onclick = () => {
       const k = btn.dataset.key;
-      if (k === '⌫') {
+      if (k === 'DEL') {
         updateInput(codeValue.slice(0, -1));
       } else if (k === 'CLR') {
         updateInput('');

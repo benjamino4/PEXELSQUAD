@@ -1,17 +1,25 @@
 /**
- * TournamentManager.js — Coordinates tournament creation, entry/host fee
- * deductions & refunds via Economy, password verification with cooldown,
- * live lobby participation, active tournament match progression, and Top 10 results.
+ * TournamentManager.js — Coordinates Telegram Stars (XTR) tournament creation,
+ * host-funded prize pools, entry deductions, refunds, password verification
+ * with 3-attempt cooldown, round progression, transparent pool accounting
+ * (10% treasury / 90% winners / 0% host commission), and automatic Gift payouts.
  */
 
+import { AdminBridge } from '../admin/AdminBridge.js';
 import {
   ENTRY_FEE_OPTIONS,
+  HOST_FUNDING_OPTIONS,
   PASSWORD_COOLDOWN_MS,
   PASSWORD_MAX_ATTEMPTS,
   PRIZE_SPLITS,
 } from '../config/tournamentConstants.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
+import { Inventory } from '../state/Inventory.js';
+import {
+  refundTournament as refundStarsTournament,
+} from './TelegramStars.js';
+import { TournamentPayout } from './TournamentPayout.js';
 import {
   generatePasswordCode,
   generateTournamentId,
@@ -22,10 +30,12 @@ import { TournamentStore } from './TournamentStore.js';
 import {
   buildArenaRoundSpec,
   clampTierMaxPlayers,
+  computePoolAccounting,
   computePrizeBreakdown,
   computeTournamentPool,
   getAllowedGamesForTier,
   getTierConfig,
+  validateCustomPcts,
 } from './TournamentTiers.js';
 
 let activeSession = null;
@@ -52,31 +62,33 @@ export const TournamentManager = {
   },
 
   saveTemplate(draft) {
-    const cleanName = String(draft.name || '').trim() || `${draft.tier || 'MICRO'} Template`;
+    const cleanName = String(draft.name || '').trim() || `${draft.tier || 'T2_10'} Template`;
     return TournamentStore.saveTemplate({
       name: cleanName,
-      tier: draft.tier || 'MICRO',
+      tier: draft.tier || 'T2_10',
       games: Array.isArray(draft.games) ? [...draft.games] : ['red_light_classic', 'rhythm_sprint_classic'],
-      entryFee: Number(draft.entryFee) || 10,
+      entryFee: Number(draft.entryFee) || 0,
+      hostFundedStars: Number(draft.hostFundedStars) || 0,
+      expectedPlayers: clampTierMaxPlayers(draft.tier || 'T2_10', draft.expectedPlayers || draft.maxPlayers),
       prizeSplit: draft.prizeSplit || 'top3',
-      maxPlayers: clampTierMaxPlayers(draft.tier || 'MICRO', draft.maxPlayers),
+      customPcts: Array.isArray(draft.customPcts) ? [...draft.customPcts] : null,
+      maxPlayers: clampTierMaxPlayers(draft.tier || 'T2_10', draft.maxPlayers),
       visibility: draft.visibility || 'public',
       requirePassword: Boolean(draft.requirePassword),
     });
   },
 
   createTournament(draft) {
-    const tierCfg = getTierConfig(draft.tier || 'MICRO');
-    const hostFee = tierCfg.hostFee;
-    const balance = Economy.getBalance();
-    if (hostFee > 0 && balance < hostFee) {
-      return {
-        ok: false,
-        reason: 'insufficient_host_fee',
-        needed: hostFee - balance,
-        hostFee,
-      };
-    }
+    const tierCfg = getTierConfig(draft.tier || 'T2_10');
+    const isAdminOfficial = Boolean(draft.isAdminOfficial && Economy.isAdmin());
+    const currency = isAdminOfficial ? 'CLICK' : 'XTR';
+
+    const hostFee = isAdminOfficial ? 0 : tierCfg.hostFeeStars;
+    const hostFundedStars = HOST_FUNDING_OPTIONS.includes(Number(draft.hostFundedStars))
+      ? Number(draft.hostFundedStars)
+      : Math.max(0, Math.floor(Number(draft.hostFundedStars) || 0));
+
+    const totalUpfrontStars = hostFee + (isAdminOfficial ? 0 : hostFundedStars);
 
     const allowed = new Set(getAllowedGamesForTier(tierCfg.id).map((g) => g.id));
     let games = Array.isArray(draft.games) ? draft.games.filter((g) => allowed.has(g)) : [];
@@ -85,11 +97,8 @@ export const TournamentManager = {
     }
     games = games.slice(0, 6);
 
-    const visibility = ['public', 'private', 'group'].includes(draft.visibility)
-      ? draft.visibility
-      : 'public';
-    const requirePassword =
-      visibility === 'private' ? Boolean(draft.requirePassword ?? true) : false;
+    const visibility = draft.visibility === 'private' ? 'private' : 'public';
+    const requirePassword = visibility === 'private';
 
     let password = null;
     if (requirePassword) {
@@ -100,20 +109,39 @@ export const TournamentManager = {
       password = cleaned || generatePasswordCode(6);
     }
 
-    if (hostFee > 0) {
-      const res = Economy.deductEntryFee(hostFee);
-      if (!res.ok) {
-        return { ok: false, reason: 'insufficient_host_fee', hostFee };
+    const prizeSplit = PRIZE_SPLITS[draft.prizeSplit] ? draft.prizeSplit : 'top3';
+    let customPcts = null;
+    if (prizeSplit === 'custom') {
+      const v = validateCustomPcts(draft.customPcts);
+      if (!v.valid) {
+        return { ok: false, reason: 'invalid_custom_pcts', sum: v.sum };
       }
+      customPcts = v.pcts;
     }
 
     const id = generateTournamentId();
-    const maxPlayers = clampTierMaxPlayers(tierCfg.id, draft.maxPlayers);
+
+    // Direct XTR invoice confirmed prior to createTournament; record 100% host funding in escrow
+    if (!isAdminOfficial && totalUpfrontStars > 0) {
+      if (hostFundedStars > 0) {
+        AdminBridge.recordHostFundingEscrow(hostFundedStars, `host_fund:${id}`);
+      }
+      Economy.recordTransaction({
+        type: 'tournament_host',
+        currency: 'XTR',
+        amount: -totalUpfrontStars,
+        desc: `Hosted tournament (${draft.name || 'Tournament'})`,
+      });
+    }
+    const maxPlayers = clampTierMaxPlayers(tierCfg.id, draft.maxPlayers || tierCfg.defaultMaxPlayers);
+    const expectedPlayers = clampTierMaxPlayers(tierCfg.id, draft.expectedPlayers || maxPlayers);
     const entryFee = ENTRY_FEE_OPTIONS.includes(Number(draft.entryFee))
       ? Number(draft.entryFee)
-      : 10;
-    const prizeSplit = PRIZE_SPLITS[draft.prizeSplit] ? draft.prizeSplit : 'top3';
-    const name = String(draft.name || '').trim() || `${tierCfg.name} Arena Cup`;
+      : 0;
+    const name = String(draft.name || '').trim() || `${tierCfg.name} Cup`;
+
+    const projectedPool = computeTournamentPool(entryFee, expectedPlayers, hostFundedStars);
+    const accounting = computePoolAccounting(projectedPool);
 
     const hostParticipant = {
       id: 'local_host',
@@ -134,17 +162,24 @@ export const TournamentManager = {
       tier: tierCfg.id,
       minPlayers: tierCfg.minPlayers,
       maxPlayers,
+      expectedPlayers,
       entryFee,
       hostFee,
       hostFeePaid: hostFee,
+      hostFundedStars,
+      hostFundedPaid: isAdminOfficial ? 0 : hostFundedStars,
       prizeSplit,
+      customPcts,
       visibility,
       requirePassword,
       password,
       games,
       status: 'UPCOMING',
       countdownSec: tierCfg.countdownSec,
-      prizePool: computeTournamentPool(entryFee, 1, hostFee),
+      prizePool: projectedPool,
+      accounting,
+      currency,
+      isAdminOfficial,
       participants: [hostParticipant],
       joinedByLocal: true,
       hostedByLocal: true,
@@ -205,7 +240,6 @@ export const TournamentManager = {
       return { ok: false, reason: 'ended' };
     }
 
-    // Check password gate if private & not already joined/hosted
     if (this.needsPasswordToOpen(t, suppliedCode)) {
       if (!suppliedCode) {
         return { ok: false, reason: 'password_required', tournament: t };
@@ -223,16 +257,16 @@ export const TournamentManager = {
       return { ok: false, reason: 'full' };
     }
 
-    if (t.entryFee > 0) {
-      const feeRes = Economy.deductEntryFee(t.entryFee);
-      if (!feeRes.ok) {
-        return {
-          ok: false,
-          reason: 'insufficient_entry',
-          needed: t.entryFee - feeRes.balance,
-          entryFee: t.entryFee,
-        };
-      }
+    const isOfficialClick = Boolean(t.isAdminOfficial && t.currency === 'CLICK');
+    if (t.entryFee > 0 && !isOfficialClick) {
+      // 10% admin cut immediately at registration time; 90% into prize escrow
+      AdminBridge.recordRegistrationEntryCut(t.entryFee, `entry_cut:${t.id}:local`);
+      Economy.recordTransaction({
+        type: 'tournament_entry',
+        currency: 'XTR',
+        amount: -t.entryFee,
+        desc: `Joined ${t.name}`,
+      });
     }
 
     const localEntry = {
@@ -243,13 +277,15 @@ export const TournamentManager = {
       ready: true,
       isHost: false,
       isLocal: true,
-      paidFee: true,
+      paidFee: t.entryFee > 0,
     };
 
     t.participants.push(localEntry);
     t.joinedByLocal = true;
-    t.localEntryPaid = t.entryFee;
-    t.prizePool = computeTournamentPool(t.entryFee, t.participants.length, t.hostFee);
+    t.localEntryPaid = isOfficialClick ? 0 : t.entryFee;
+    const totalPool = computeTournamentPool(t.entryFee, t.participants.length, t.hostFundedStars || 0);
+    t.prizePool = totalPool;
+    t.accounting = computePoolAccounting(totalPool);
     TournamentStore.upsert(t);
 
     return { ok: true, tournament: t };
@@ -269,7 +305,9 @@ export const TournamentManager = {
     const t = TournamentStore.getById(tournamentId);
     if (!t || t.participants.length >= t.maxPlayers) return t;
     t.participants.push(participant);
-    t.prizePool = computeTournamentPool(t.entryFee, t.participants.length, t.hostFee);
+    const totalPool = computeTournamentPool(t.entryFee, t.participants.length, t.hostFundedStars || 0);
+    t.prizePool = totalPool;
+    t.accounting = computePoolAccounting(totalPool);
     TournamentStore.upsert(t);
     return t;
   },
@@ -279,7 +317,12 @@ export const TournamentManager = {
     if (!t) return { ok: false, refunded: 0 };
 
     let refunded = 0;
+    let clawbackAdmin = 0;
+    let clawbackEscrow = 0;
     if (t.localEntryPaid > 0) {
+      const cut = Math.floor(t.localEntryPaid * 0.1);
+      clawbackAdmin += cut;
+      clawbackEscrow += t.localEntryPaid - cut;
       refunded += t.localEntryPaid;
       t.localEntryPaid = 0;
     }
@@ -287,8 +330,14 @@ export const TournamentManager = {
       refunded += t.hostFeePaid;
       t.hostFeePaid = 0;
     }
+    if (t.hostedByLocal && t.hostFundedPaid > 0) {
+      clawbackEscrow += t.hostFundedPaid;
+      refunded += t.hostFundedPaid;
+      t.hostFundedPaid = 0;
+    }
     if (refunded > 0) {
-      Economy.addClick(refunded);
+      AdminBridge.clawbackTournamentRefund(clawbackAdmin, clawbackEscrow, refunded);
+      refundStarsTournament(t.id, refunded);
     }
 
     t.status = 'ENDED';
@@ -300,7 +349,7 @@ export const TournamentManager = {
       activeSession = null;
     }
 
-    return { ok: true, refunded, tournament: t };
+    return { ok: true, refunded, currency: t.currency || 'XTR', tournament: t };
   },
 
   startTournament(tournamentId, options = {}) {
@@ -345,10 +394,6 @@ export const TournamentManager = {
     return buildArenaRoundSpec(gameId, activeSession.roundIndex, activeSession.games.length);
   },
 
-  /**
-   * Called when an Arena round finishes inside an active tournament.
-   * Returns { finished: boolean, nextRoundSpec?, tournament?, results? }.
-   */
   handleArenaRoundComplete(roundOutcome) {
     if (!activeSession) return null;
     const t = TournamentStore.getById(activeSession.tournamentId);
@@ -374,7 +419,7 @@ export const TournamentManager = {
       activeSession.roundIndex += 1;
       activeSession.playersRemaining = Math.max(
         10,
-        Math.round((roundOutcome.survivorsCount || activeSession.playersRemaining * 0.55))
+        Math.round(roundOutcome.survivorsCount || activeSession.playersRemaining * 0.55)
       );
       const nextRoundSpec = this.getCurrentSessionRoundSpec();
       return {
@@ -385,17 +430,23 @@ export const TournamentManager = {
       };
     }
 
-    // Tournament ends for local player (either eliminated or conquered all rounds!)
     const totalRounds = activeSession.games.length;
     const localWonAll = survived && !activeSession.spectating && !hasMoreRounds;
-    const breakdown = computePrizeBreakdown(t.prizePool, t.prizeSplit);
+    const totalPool = computeTournamentPool(
+      t.entryFee,
+      t.participants.length,
+      t.hostFundedStars || 0
+    );
+    const accounting = computePoolAccounting(totalPool);
+    const breakdown = computePrizeBreakdown(
+      accounting.winnersTotal,
+      t.prizeSplit,
+      t.customPcts
+    );
 
-    // Build Top 10 standings using actual tournament participants
     const pool = [...t.participants];
     const localIdx = pool.findIndex((p) => p.isLocal);
     const localEntry = localIdx >= 0 ? pool.splice(localIdx, 1)[0] : null;
-
-    // Sort mock bots deterministically by number + id
     pool.sort((a, b) => (b.number || 0) - (a.number || 0));
 
     let localFinalRank;
@@ -405,20 +456,21 @@ export const TournamentManager = {
       localFinalRank = null;
     } else {
       const roundProgress = (activeSession.roundIndex + 1) / totalRounds;
-      const estimatedRank = Math.max(
+      localFinalRank = Math.max(
         2,
         Math.min(
           t.participants.length,
           Math.round((1 - roundProgress * 0.65) * Math.min(25, t.participants.length))
         )
       );
-      localFinalRank = estimatedRank;
     }
 
     const standings = [];
     for (let rank = 1; rank <= 10; rank++) {
       const prizeInfo = breakdown.find((b) => b.rank === rank);
       const prize = prizeInfo ? prizeInfo.prize : 0;
+      const gifts = prizeInfo ? prizeInfo.groupedGifts : [];
+      const leftover = prizeInfo ? prizeInfo.leftover : 0;
 
       if (localEntry && localFinalRank === rank) {
         standings.push({
@@ -428,6 +480,8 @@ export const TournamentManager = {
           config: localEntry.config,
           isLocal: true,
           prize,
+          gifts,
+          leftover,
         });
       } else {
         const bot = pool.shift() || {
@@ -442,33 +496,77 @@ export const TournamentManager = {
           config: bot.config,
           isLocal: false,
           prize,
+          gifts,
+          leftover,
         });
       }
     }
 
     const localStanding = standings.find((s) => s.isLocal);
     const localPrize = localStanding ? localStanding.prize : 0;
+    let payoutResult = null;
+    let cosmeticDrop = null;
+
     if (localPrize > 0) {
-      Economy.addClick(localPrize);
+      if (t.isAdminOfficial && t.currency === 'CLICK') {
+        // Admin official tournament ONLY: may reward $CLICK + admin-themed exclusive cosmetic/emote
+        Economy.addClick(localPrize);
+        Inventory.logTransaction({
+          type: 'admin_tournament',
+          currency: 'click',
+          amount: localPrize,
+          desc: `Won ${t.name} (Official)`,
+        });
+        const adminPool = ['emote_taunt_slow', 'trail_violet', 'banner_mythic', 'suit_purple'];
+        const pickId = adminPool[Math.floor(Math.random() * adminPool.length)];
+        const g = Inventory.grantItem(pickId, { source: 'admin_official', allowDuplicate: true });
+        if (g.ok) cosmeticDrop = g.item;
+        payoutResult = { ok: true, status: 'CLICK_CREDITED', totalStars: 0, gifts: [], cosmeticDrop };
+      } else {
+        // Custom host tournament: ONLY Stars / Telegram Gifts / optional cosmetic drop. NEVER $CLICK.
+        payoutResult = TournamentPayout.executeWinnerGiftPayout({
+          tournamentId: t.id,
+          userId: GameState.telegramId,
+          prizeStars: localPrize,
+          isAdminOfficial: false,
+        });
+        const giftStack = payoutResult.gifts || [];
+        if (localWonAll) {
+          const dropPool = ['banner_striped_green', 'emote_gg_thumbs', 'emote_spec_clap', 'trail_green'];
+          const dropId = dropPool[Math.floor(Math.random() * dropPool.length)];
+          const g = Inventory.grantItem(dropId, { source: 'custom_tournament_drop', allowDuplicate: true });
+          if (g.ok) cosmeticDrop = g.item;
+        }
+        GameState.stats.giftsWon = (GameState.stats.giftsWon || 0) + giftStack.reduce((s, g) => s + g.count, 0);
+      }
     }
 
     const xpEarned = localWonAll ? 250 : 60 + activeSession.roundIndex * 40;
     GameState.stats.gamesPlayed += 1;
     GameState.stats.xp += xpEarned;
     if (localWonAll) GameState.stats.seasonsWon += 1;
+    AdminBridge.incrementCompletedTournamentsCount();
     GameState.emit();
 
     const results = {
       tournamentId: t.id,
       tournamentName: t.name,
       tier: t.tier,
+      currency: t.currency || 'XTR',
+      isAdminOfficial: Boolean(t.isAdminOfficial),
       totalPlayers: t.participants.length,
-      prizePool: t.prizePool,
+      prizePool: totalPool,
+      accounting,
+      hostFundedStars: t.hostFundedStars || 0,
       prizeSplit: t.prizeSplit,
       localWonAll,
       spectating: activeSession.spectating,
       localRank: localFinalRank || (roundOutcome.rank || 12),
       localPrize,
+      localGifts: localStanding?.gifts || [],
+      localLeftover: localStanding?.leftover || 0,
+      cosmeticDrop,
+      payoutResult,
       xpEarned,
       killedBy: survived ? null : roundOutcome.killedBy || 'Eliminated',
       roundsPlayed: activeSession.roundIndex + 1,
@@ -478,6 +576,8 @@ export const TournamentManager = {
       completedAt: Date.now(),
     };
 
+    t.prizePool = totalPool;
+    t.accounting = accounting;
     t.status = 'ENDED';
     t.results = results;
     TournamentStore.upsert(t);

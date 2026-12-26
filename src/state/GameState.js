@@ -1,7 +1,7 @@
 /**
  * GameState.js — Central application state for PIXEL SQUID:
- * player profile, saved character config, 6-round season tracker, lifetime stats,
- * and subscriber notifications across screens.
+ * player profile, saved character config, 6-round season tracker (Stars rewards),
+ * lifetime stats, admin flag, and subscriber notifications across screens.
  */
 
 import { MAX_PLAYERS, SEASON_ROUNDS } from '../config/constants.js';
@@ -17,6 +17,7 @@ const DEFAULT_STATS = {
   eliminations: 0,
   bestRank: MAX_PLAYERS,
   xp: 0,
+  giftsWon: 0,
 };
 
 function loadCharacter() {
@@ -42,8 +43,9 @@ export const GameState = {
     roundIndex: 0, // 0..5 -> SEASON_ROUNDS[roundIndex]
     playersRemaining: MAX_PLAYERS,
     entryPaid: false,
-    prizePool: MAX_PLAYERS * 10,
+    prizePool: MAX_PLAYERS * 5,
     totalXpEarned: 0,
+    totalStarsEarned: 0,
     totalClickEarned: 0,
     lastResult: null,
   },
@@ -89,8 +91,9 @@ export const GameState = {
       roundIndex: 0,
       playersRemaining: MAX_PLAYERS,
       entryPaid: false,
-      prizePool: MAX_PLAYERS * 10,
+      prizePool: MAX_PLAYERS * 5,
       totalXpEarned: 0,
+      totalStarsEarned: 0,
       totalClickEarned: 0,
       lastResult: null,
     };
@@ -104,13 +107,8 @@ export const GameState = {
     const survivorsLeft = Math.max(1, result.survivorsCount || 50);
 
     const xpEarned = survived ? 80 + roundSpec.round * 35 : 20 + Math.round((MAX_PLAYERS - rank) * 0.15);
-    const tokenReward = survived
-      ? Economy.computeSurvivorShare(this.season.prizePool, Math.max(25, survivorsLeft))
-      : 0;
-
-    if (tokenReward > 0) {
-      Economy.addClick(tokenReward);
-    }
+    // Part 2 rule: NO stored Stars balance; standard rounds award 0 $CLICK (earned in admin official tournaments/missions)
+    const clickReward = 0;
 
     this.stats.gamesPlayed += 1;
     this.stats.xp += xpEarned;
@@ -132,7 +130,7 @@ export const GameState = {
     setJson(STORAGE_KEYS.STATS, this.stats);
 
     this.season.totalXpEarned += xpEarned;
-    this.season.totalClickEarned += tokenReward;
+    this.season.totalClickEarned += clickReward;
     this.season.playersRemaining = Math.max(50, survivorsLeft);
     this.season.lastResult = {
       ...result,
@@ -140,7 +138,9 @@ export const GameState = {
       roundName: roundSpec.name,
       gameId: roundSpec.gameId,
       xpEarned,
-      tokensEarned: tokenReward,
+      clickEarned: clickReward,
+      starsEarned: 0,
+      tokensEarned: clickReward,
       isChampion,
     };
     this.emit();
@@ -172,19 +172,18 @@ export const GameState = {
         name: `${names[i % names.length]}${i >= names.length ? '_' + (i + 1) : ''}`,
         number: num,
         wins: Math.max(1, 18 - Math.floor(i / 3)),
-        click: 2400 - i * 42,
+        stars: 2400 - i * 42,
         isMe: false,
         seed: i + 101,
       });
     }
-    // Insert local player near their XP rank
     const myRank = Math.max(1, Math.min(50, 28 - Math.floor(this.stats.xp / 250)));
     list[myRank - 1] = {
       rank: myRank,
       name: this.playerName,
       number: this.character.number,
       wins: this.stats.seasonsWon,
-      click: Economy.getBalance(),
+      stars: this.stats.xp,
       isMe: true,
       config: this.character,
       seed: 0,

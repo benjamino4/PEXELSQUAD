@@ -1,6 +1,6 @@
 /**
- * TournamentStore.js — Persistent local store for public, private, and user
- * tournaments plus saved host templates and password attempt cooldown state.
+ * TournamentStore.js — Persistent local store for public, private, and official
+ * ADMIN tournaments plus saved host templates and password attempt cooldown state.
  */
 
 import { randomizeCharacter } from '../engine/CharacterEngine.js';
@@ -9,7 +9,7 @@ import {
   PASSWORD_COOLDOWN_MS,
   PASSWORD_MAX_ATTEMPTS,
 } from '../config/tournamentConstants.js';
-import { computeTournamentPool } from './TournamentTiers.js';
+import { computePoolAccounting, computeTournamentPool } from './TournamentTiers.js';
 
 function seededRng(seed = 777) {
   let s = seed >>> 0;
@@ -54,6 +54,7 @@ function buildSeedTournaments(now = Date.now()) {
     initialCount,
     entryFee,
     hostFee,
+    hostFundedStars = 0,
     split,
     visibility,
     requirePassword,
@@ -62,30 +63,40 @@ function buildSeedTournaments(now = Date.now()) {
     status,
     countdownSec,
     seed,
+    isAdminOfficial = false,
+    currency = 'XTR',
   }) => {
     const participants = makeSeedParticipants(initialCount, seed);
     if (participants[0]) {
       participants[0].name = hostName;
       participants[0].isHost = true;
     }
+    const totalPool = computeTournamentPool(entryFee, initialCount, hostFundedStars);
+    const accounting = computePoolAccounting(totalPool);
     return {
       id,
       name,
       hostName,
       hostReputation: hostRep,
       tier,
-      minPlayers: 5,
+      minPlayers: tier === 'T2_10' ? 2 : 5,
       maxPlayers,
+      expectedPlayers: Math.min(maxPlayers, Math.max(initialCount, Math.round(maxPlayers * 0.8))),
       entryFee,
       hostFee,
+      hostFundedStars,
       prizeSplit: split,
-      visibility, // 'public' | 'private' | 'group'
+      customPcts: null,
+      visibility, // 'public' | 'private'
       requirePassword: Boolean(requirePassword),
       password: password || null,
       games,
       status, // 'UPCOMING' | 'LIVE' | 'ENDED'
       countdownSec,
-      prizePool: computeTournamentPool(entryFee, initialCount, hostFee),
+      prizePool: totalPool,
+      accounting,
+      currency, // 'XTR' (Stars) | 'CLICK' (Admin official only)
+      isAdminOfficial: Boolean(isAdminOfficial),
       participants,
       joinedByLocal: false,
       hostedByLocal: false,
@@ -96,15 +107,37 @@ function buildSeedTournaments(now = Date.now()) {
 
   return [
     makeEntry({
+      id: 'ADM001',
+      name: 'Official Grand Cup',
+      hostName: '@PixelSquidHQ',
+      hostRep: 5.0,
+      tier: 'T400_500',
+      maxPlayers: 500,
+      initialCount: 288,
+      entryFee: 0,
+      hostFee: 0,
+      hostFundedStars: 500,
+      split: 'top5',
+      visibility: 'public',
+      requirePassword: false,
+      games: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_double', 'rhythm_sprint_blitz'],
+      status: 'UPCOMING',
+      countdownSec: 15,
+      seed: 11,
+      isAdminOfficial: true,
+      currency: 'CLICK',
+    }),
+    makeEntry({
       id: 'SQD101',
       name: 'Neon Micro Duel',
       hostName: '@KoiMaster',
       hostRep: 4.9,
-      tier: 'MICRO',
-      maxPlayers: 24,
-      initialCount: 16,
+      tier: 'T2_10',
+      maxPlayers: 10,
+      initialCount: 7,
       entryFee: 10,
       hostFee: 0,
+      hostFundedStars: 50,
       split: 'top3',
       visibility: 'public',
       requirePassword: false,
@@ -118,11 +151,12 @@ function buildSeedTournaments(now = Date.now()) {
       name: 'Guard Squad Cup',
       hostName: '@PinkOps',
       hostRep: 4.8,
-      tier: 'SMALL',
-      maxPlayers: 64,
-      initialCount: 41,
+      tier: 'T10_50',
+      maxPlayers: 40,
+      initialCount: 28,
       entryFee: 15,
-      hostFee: 25,
+      hostFee: 20,
+      hostFundedStars: 100,
       split: 'top3',
       visibility: 'public',
       requirePassword: false,
@@ -136,57 +170,31 @@ function buildSeedTournaments(now = Date.now()) {
       name: 'Crowd Chaos Royale',
       hostName: '@ZeroLag',
       hostRep: 5.0,
-      tier: 'MEDIUM',
-      maxPlayers: 180,
-      initialCount: 112,
+      tier: 'T100_200',
+      maxPlayers: 150,
+      initialCount: 94,
       entryFee: 20,
-      hostFee: 50,
-      split: 'top10',
+      hostFee: 60,
+      hostFundedStars: 200,
+      split: 'top5',
       visibility: 'public',
       requirePassword: false,
-      games: [
-        'red_light_classic',
-        'rhythm_sprint_hyper',
-        'red_light_double',
-      ],
+      games: ['red_light_classic', 'rhythm_sprint_hyper', 'red_light_double'],
       status: 'LIVE',
       countdownSec: 12,
       seed: 309,
     }),
     makeEntry({
-      id: 'MG500',
-      name: 'Mega 500 Invitational',
-      hostName: '@FrontRunner',
-      hostRep: 4.95,
-      tier: 'MEGA',
-      maxPlayers: 450,
-      initialCount: 288,
-      entryFee: 50,
-      hostFee: 100,
-      split: 'top10',
-      visibility: 'public',
-      requirePassword: false,
-      games: [
-        'red_light_classic',
-        'rhythm_sprint_classic',
-        'red_light_double',
-        'rhythm_sprint_blitz',
-      ],
-      status: 'UPCOMING',
-      countdownSec: 15,
-      seed: 500,
-    }),
-    // Seeded private tournament for testing deep links & password modal (?startapp=tourney_PRIV88)
-    makeEntry({
       id: 'PRIV88',
       name: 'Secret VIP Room',
       hostName: '@VaultHost',
       hostRep: 4.92,
-      tier: 'MICRO',
+      tier: 'T10_50',
       maxPlayers: 20,
       initialCount: 9,
       entryFee: 10,
-      hostFee: 0,
+      hostFee: 20,
+      hostFundedStars: 50,
       split: 'top1',
       visibility: 'private',
       requirePassword: true,
@@ -233,18 +241,12 @@ export const TournamentStore = {
     return tournament;
   },
 
-  /**
-   * Public feed strictly excludes private & group-only tournaments.
-   */
   getPublicFeed() {
     return this.getAll().filter(
       (t) => t.visibility === 'public' && t.status !== 'CANCELLED'
     );
   },
 
-  /**
-   * My Tournaments: hosted or joined by local player.
-   */
   getMyTournaments(playerName) {
     return this.getAll().filter(
       (t) =>
@@ -254,13 +256,10 @@ export const TournamentStore = {
     );
   },
 
-  /**
-   * Private tournaments visible only to host/joined or unlocked via code lookup.
-   */
   getPrivateList(playerName) {
     return this.getAll().filter(
       (t) =>
-        (t.visibility === 'private' || t.visibility === 'group') &&
+        t.visibility === 'private' &&
         (t.hostedByLocal || t.joinedByLocal || t.hostName === playerName)
     );
   },
@@ -281,7 +280,6 @@ export const TournamentStore = {
     const all = getJson(STORAGE_KEYS.TOURNAMENT_LOCKS, {});
     const entry = all[tournamentId] || { attempts: 0, lockedUntil: 0 };
     if (entry.lockedUntil && now >= entry.lockedUntil) {
-      // Cooldown expired — reset attempts
       const reset = { attempts: 0, lockedUntil: 0 };
       all[tournamentId] = reset;
       setJson(STORAGE_KEYS.TOURNAMENT_LOCKS, all);

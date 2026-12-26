@@ -1,16 +1,22 @@
 /**
- * ResultScreen.js — Post-round summary showing SURVIVED / ELIMINATED / CHAMPION,
- * earned XP and $CLICK tokens, rank, Share Card PNG generator, and [CONTINUE]
- * or [NEXT ROUND] progression through the 6-round season.
+ * ResultScreen.js — Post-round summary showing SURVIVED / ELIMINATED / CHAMPION
+ * with pixel avatar frame + pedestal, earned XP and $CLICK, rank, Share Card PNG,
+ * and [NEXT ROUND] / [CONTINUE] progression.
  */
 
 import { SEASON_ROUNDS } from '../config/constants.js';
+import { getEmoteById } from '../data/emotes.js';
 import { renderCharacter } from '../engine/CharacterEngine.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
+import { Inventory } from '../state/Inventory.js';
+import { startEmotePreviewLoop } from '../ui/EmotePreview.js';
+import { renderCurrencyHeader, renderPixelIcon } from '../ui/PixelIcons.js';
+import { renderBannerBar } from '../ui/RarityFrame.js';
 import { openShareCardModal } from '../ui/ShareCard.js';
 
 export function ResultScreen(container, nav, params = {}) {
+  let stopEmote = null;
   return {
     mount() {
       const res = params.result || GameState.season.lastResult || {
@@ -33,13 +39,27 @@ export function ResultScreen(container, nav, params = {}) {
 
       const cardClass =
         variant === 'champion'
-          ? 'px-card--gold'
+          ? 'pixel-panel--gold'
           : variant === 'victory'
-          ? 'px-card--green'
-          : 'px-card--pink';
+          ? 'pixel-panel--green'
+          : 'pixel-panel--pink';
+
+      const frameClass =
+        variant === 'champion'
+          ? 'pixel-avatar-frame--gold'
+          : variant === 'death'
+          ? 'pixel-avatar-frame--pink'
+          : '';
+
+      const headlineIcon =
+        variant === 'champion'
+          ? renderPixelIcon('crown', '#FFB800', 28, 'px-svg--float')
+          : variant === 'victory'
+          ? renderPixelIcon('trophy', '#00B86B', 28, 'px-svg--float')
+          : renderPixelIcon('skull', '#FF2D7A', 28, 'px-svg--pulse');
 
       const headline = res.isChampion
-        ? '🏆 SEASON CHAMPION!'
+        ? 'SEASON CHAMPION!'
         : res.survived
         ? `SURVIVED ROUND ${res.round}`
         : 'ELIMINATED';
@@ -49,60 +69,71 @@ export function ResultScreen(container, nav, params = {}) {
 
       container.innerHTML = `
         <div class="topbar">
-          <span class="mono" style="font-size:12px;color:var(--text-muted);">
-            ROUND ${res.round} / ${SEASON_ROUNDS.length}
+          <span class="mono" style="font-size:9px;color:var(--text-muted);">
+            R${res.round}/${SEASON_ROUNDS.length}
           </span>
-          <h2 class="topbar-title">ROUND RESULT</h2>
-          <div class="balance-badge">🪙 ${Economy.getBalance()}</div>
+          <h2 class="topbar-title">RESULT</h2>
+          ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
         </div>
 
-        <section class="px-card ${cardClass} result-hero">
-          <canvas id="resultAvatar" class="pixelated" width="96" height="96"></canvas>
+        <section class="pixel-panel ${cardClass} result-hero">
+          ${headlineIcon}
+          <div class="pixel-avatar-frame ${frameClass}" style="width:112px;height:112px;">
+            <canvas id="resultAvatar" class="pixelated" width="96" height="96"></canvas>
+            <div class="pixel-pedestal" aria-hidden="true"></div>
+          </div>
           <h1 class="result-title result-title--${
             res.isChampion ? 'champion' : res.survived ? 'survived' : 'eliminated'
           }" data-testid="result-headline">
             ${headline}
           </h1>
-          <div class="mono" style="font-size:12px;color:var(--text-muted);">
-            ${res.roundName.toUpperCase()} · ${Number(res.survivedSeconds || 0).toFixed(1)}s
+          <div style="width:100%;max-width:260px;">
+            ${renderBannerBar(Inventory.getEquippedBanner(), GameState.playerName, GameState.character.number, { compact: true })}
+          </div>
+          <div class="mono" style="font-size:9px;color:var(--text-muted);">
+            ${res.roundName.toUpperCase()} · ${Number(res.survivedSeconds || 0).toFixed(1)}S
           </div>
 
-          <div class="stat-grid-2" style="width:100%;margin-top:6px;">
+          <div class="stat-grid-2" style="width:100%;">
             <div class="stat-cell">
               <span class="stat-cell-label">RANK</span>
               <span class="stat-cell-val" style="color:var(--accent-gold);">
-                #${res.rank} / ${res.totalPlayers}
+                #${res.rank}/${res.totalPlayers}
               </span>
             </div>
             <div class="stat-cell">
               <span class="stat-cell-label">STATUS</span>
-              <span class="stat-cell-val" style="color:${
+              <span class="stat-cell-val" style="font-size:9px;color:${
                 res.survived ? 'var(--accent-green)' : 'var(--accent-pink)'
               };">
-                ${res.survived ? 'QUALIFIED' : res.killedBy || 'OUT'}
+                ${res.survived ? 'QUALIFIED' : (res.killedBy || 'OUT').toUpperCase()}
               </span>
             </div>
             <div class="stat-cell">
               <span class="stat-cell-label">XP EARNED</span>
-              <span class="stat-cell-val">+${res.xpEarned} XP</span>
+              <span class="stat-cell-val">+${res.xpEarned}</span>
             </div>
             <div class="stat-cell">
-              <span class="stat-cell-label">$CLICK TOKENS</span>
-              <span class="stat-cell-val" style="color:var(--accent-gold);">
-                +${res.tokensEarned} $CLICK
+              <span class="stat-cell-label">$CLICK EARNED</span>
+              <span class="stat-cell-val" style="color:var(--accent-cyan);display:inline-flex;align-items:center;justify-content:center;gap:3px;">
+                ${renderPixelIcon('coin', '#00E5FF', 12)}<span>+${res.clickEarned ?? 0}</span>
               </span>
             </div>
           </div>
+          <div class="mono" style="font-size:7px;color:var(--text-muted);text-align:center;">
+            STAR GIFT PAYOUTS: AVAILABLE IN TOURNAMENTS (PART 3)
+          </div>
         </section>
 
-        <div style="display:flex;flex-direction:column;gap:10px;margin-top:auto;">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;">
           <button
             type="button"
             class="px-btn px-btn--gold px-btn--full"
             id="btnShareResult"
             data-testid="result-share-btn"
           >
-            📸 SHARE ${variant === 'champion' ? 'CHAMPION' : variant === 'victory' ? 'VICTORY' : 'DEATH'} CARD
+            ${renderPixelIcon('camera', '#0B0E14', 16)}
+            <span>SHARE ${variant === 'champion' ? 'CHAMP' : variant === 'victory' ? 'WIN' : 'DEATH'} CARD</span>
           </button>
           <button
             type="button"
@@ -110,18 +141,22 @@ export function ResultScreen(container, nav, params = {}) {
             id="btnResultContinue"
             data-testid="result-continue-btn"
           >
-            ${hasNextRound ? `▶ NEXT ROUND (ROUND ${res.round + 1})` : 'CONTINUE'}
+            ${renderPixelIcon('play', '#FFFFFF', 16)}
+            <span>${hasNextRound ? `NEXT ROUND (${res.round + 1})` : 'CONTINUE'}</span>
           </button>
         </div>
       `;
 
       const av = container.querySelector('#resultAvatar');
-      const ctx = av?.getContext('2d');
-      if (ctx) {
-        renderCharacter(ctx, GameState.character, 0, 0, 8, {
-          facing: 'down',
-          blink: !res.survived,
+      if (av) {
+        const emId = res.survived
+          ? Inventory.getEquippedId('emote_victory') || 'emote_vic_fist'
+          : Inventory.getEquippedId('emote_elimination') || 'emote_elim_fall';
+        const em = getEmoteById(emId);
+        stopEmote = startEmotePreviewLoop(av, () => GameState.character, em, {
+          scale: 6,
           showNumber: true,
+          glowColor: () => Inventory.getPrimarySetGlowColor(),
         });
       }
 
@@ -150,6 +185,12 @@ export function ResultScreen(container, nav, params = {}) {
           nav.go('home');
         }
       };
+    },
+    unmount() {
+      if (stopEmote) {
+        stopEmote();
+        stopEmote = null;
+      }
     },
   };
 }

@@ -13,6 +13,7 @@ import {
   buildTournamentInviteLink,
 } from '../tournament/TournamentCode.js';
 import { getTierConfig } from '../tournament/TournamentTiers.js';
+import { renderPixelIcon } from './PixelIcons.js';
 import { openShareCardModal } from './ShareCard.js';
 import { showToast } from './Toast.js';
 
@@ -95,27 +96,27 @@ export function openShareSheet(tournament) {
   modalRoot.innerHTML = `
     <div class="modal-box share-sheet-box" data-testid="share-sheet-modal">
       <div class="topbar" style="width:100%;margin-bottom:4px;">
-        <span class="tier-badge" style="color:${tier.badgeColor};border-color:${tier.badgeColor};background:${tier.badgeBg};">
+        <span class="tier-badge" style="color:${tier.badgeColor};box-shadow:inset 0 0 0 2px ${tier.badgeColor};background:#0B0E14;">
           ${tier.name}
         </span>
-        <span class="mono" style="font-size:13px;font-weight:900;color:#FFB800;">INVITE & SHARE</span>
-        <button type="button" class="px-btn" id="btnCloseShareSheet" style="min-height:44px;padding:6px 10px;">
-          ✕
+        <span class="mono" style="font-size:10px;font-weight:700;color:#FFB800;">INVITE</span>
+        <button type="button" class="px-btn" id="btnCloseShareSheet" aria-label="Close" style="min-height:44px;min-width:44px;padding:8px;">
+          ${renderPixelIcon('cross', '#FF2D7A', 14)}
         </button>
       </div>
 
-      <div class="px-card share-preview-mini" style="width:100%;">
-        <div style="display:flex;align-items:center;gap:10px;">
+      <div class="pixel-panel" style="width:100%;">
+        <div style="display:flex;align-items:center;gap:8px;">
           <canvas id="shareMiniAvatar" class="pixelated" width="48" height="48"></canvas>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:14px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            <div style="font-family:var(--font-display);font-size:9px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
               ${tournament.name}
             </div>
-            <div class="mono" style="font-size:11px;color:var(--text-muted);">
-              Pool ${tournament.prizePool} $CLICK · ${tournament.entryFee} Entry · ${tournament.games.length} Games
+            <div class="mono" style="font-size:8px;color:var(--text-muted);">
+              POOL ${tournament.prizePool} · ${tournament.entryFee} FEE · ${tournament.games.length}G
             </div>
           </div>
-          <canvas id="shareQrCanvas" class="pixelated" width="63" height="63" aria-label="Invite QR"></canvas>
+          <canvas id="shareQrCanvas" class="pixelated" width="63" height="63" aria-label="Invite QR" style="border:2px solid #000;"></canvas>
         </div>
       </div>
 
@@ -126,9 +127,10 @@ export function openShareSheet(tournament) {
       ${
         includePass
           ? `<div class="share-pass-row mono">
-               <span>ACCESS CODE: <strong style="color:#FFB800;">${includePass}</strong></span>
-               <button type="button" class="px-btn" id="btnCopyPass" style="min-height:44px;padding:6px 10px;">
-                 COPY CODE
+               <span>CODE: <strong style="color:#FFB800;">${includePass}</strong></span>
+               <button type="button" class="px-btn" id="btnCopyPass" style="min-height:44px;padding:8px;">
+                 ${renderPixelIcon('copy', '#FFFFFF', 14)}
+                 <span>COPY</span>
                </button>
              </div>`
           : ''
@@ -136,16 +138,20 @@ export function openShareSheet(tournament) {
 
       <div class="share-actions-grid">
         <button type="button" class="px-btn px-btn--green" id="btnCopyInviteLink" data-testid="copy-invite-link-btn">
-          🔗 COPY LINK
+          ${renderPixelIcon('link', '#FFFFFF', 14)}
+          <span>COPY LINK</span>
         </button>
         <button type="button" class="px-btn px-btn--gold" id="btnShareTgGroup" data-testid="share-tg-group-btn">
-          ✈ TG GROUP
+          ${renderPixelIcon('plane', '#0B0E14', 14)}
+          <span>TG GROUP</span>
         </button>
         <button type="button" class="px-btn" id="btnShareStory" data-testid="share-story-btn">
-          ✦ STORY
+          ${renderPixelIcon('star', '#FFB800', 14)}
+          <span>STORY</span>
         </button>
         <button type="button" class="px-btn px-btn--pink" id="btnShareTourneyCard" data-testid="share-card-preview-btn">
-          📸 PNG CARD
+          ${renderPixelIcon('camera', '#FFFFFF', 14)}
+          <span>PNG CARD</span>
         </button>
       </div>
     </div>
@@ -181,7 +187,8 @@ export function openShareSheet(tournament) {
   modalRoot.querySelector('#btnShareTgGroup').onclick = () => {
     TelegramBridge.haptic('medium');
     const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
-    const shareText = `Join ${tournament.name} (${tier.name}) on PIXEL SQUID! Pool: ${tournament.prizePool} $CLICK`;
+    const currLabel = tournament.isAdminOfficial && tournament.currency === 'CLICK' ? '$CLICK' : 'STARS';
+    const shareText = `Join ${tournament.name} (${tier.name}) on PIXEL SQUID! Pool: ${tournament.prizePool} ${currLabel}`;
     if (tg?.openTelegramLink) {
       tg.openTelegramLink(
         `https://t.me/share/url?url=${encodeURIComponent(fullLink)}&text=${encodeURIComponent(shareText)}`
@@ -193,9 +200,10 @@ export function openShareSheet(tournament) {
   modalRoot.querySelector('#btnShareStory').onclick = () => {
     TelegramBridge.haptic('medium');
     const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
+    const currLabel = tournament.isAdminOfficial && tournament.currency === 'CLICK' ? '$CLICK' : 'STARS';
     if (tg?.shareToStory) {
       try {
-        tg.shareToStory(fullLink, { text: `${tournament.name} · ${tournament.prizePool} $CLICK` });
+        tg.shareToStory(fullLink, { text: `${tournament.name} · ${tournament.prizePool} ${currLabel}` });
       } catch {
         // Safe fallback outside Telegram 7.8+
       }

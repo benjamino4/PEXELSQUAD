@@ -1,19 +1,18 @@
 /**
- * TournamentLobbyScreen.js — Live Tournament Waiting Room:
- * Header (name, host, tier badge, visibility lock), green>yellow>red countdown,
- * live pixel avatar grid with 1–2s mock joins, live prize pool counter,
- * games sequence, [I'M READY], Host controls [START NOW / CANCEL / SHARE / SPECTATE],
- * emoji reaction bar, host reputation footer, and auto-start / 100% refund auto-cancel.
+ * TournamentLobbyScreen.js — Interactive Tournament Waiting Lobby embedding the
+ * shared 600x800 pixel lobby room with live movement, live mock joins ("@bob joined"),
+ * real pixel emotes (5s CD), green>yellow>red countdown, and host-only controls.
  */
 
-import { LOBBY_REACTIONS, TOURNAMENT_GAMES } from '../config/tournamentConstants.js';
-import { renderCharacter } from '../engine/CharacterEngine.js';
+import { TOURNAMENT_GAMES } from '../config/tournamentConstants.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
 import { TelegramBridge } from '../telegram/TelegramBridge.js';
 import { TournamentManager } from '../tournament/TournamentManager.js';
 import { createTournamentScheduler } from '../tournament/TournamentScheduler.js';
 import { getTierConfig } from '../tournament/TournamentTiers.js';
+import { createInteractiveLobbyWorld } from '../ui/InteractiveLobbyWorld.js';
+import { renderAdminBadge, renderCurrencyHeader, renderPixelIcon } from '../ui/PixelIcons.js';
 import { openShareSheet } from '../ui/ShareSheet.js';
 import { showToast } from '../ui/Toast.js';
 import { escapeHtml, renderPixelSvgIcon } from '../ui/TournamentCard.js';
@@ -22,13 +21,14 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
   let secondTimer = null;
   let joinTimer = null;
   let scheduler = null;
+  let lobbyWorld = null;
   let leftLobby = false;
 
   return {
     mount() {
       let tournament = TournamentManager.getTournament(params.tournamentId);
       if (!tournament) {
-        showToast('Tournament not found', 'error');
+        showToast('TOURNAMENT NOT FOUND', 'error');
         nav.go('tournaments');
         return;
       }
@@ -36,11 +36,12 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
       const isHost =
         tournament.hostedByLocal || tournament.hostName === GameState.playerName;
       const tier = getTierConfig(tournament.tier);
-      const isPrivate =
-        tournament.visibility === 'private' || tournament.visibility === 'group';
+      const isPrivate = tournament.visibility === 'private';
+      const isAdminOfficial = Boolean(tournament.isAdminOfficial);
+      const totalCountdown = tournament.countdownSec || tier.countdownSec || 15;
 
       scheduler = createTournamentScheduler(tournament, {
-        countdownSec: tournament.countdownSec || tier.countdownSec || 15,
+        countdownSec: totalCountdown,
       });
 
       const launchMatch = (spectate = false) => {
@@ -54,28 +55,37 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
         if (!startRes.ok) {
           leftLobby = false;
           if (startRes.reason === 'insufficient_entry') {
-            showToast(`Need ${tournament.entryFee} $CLICK entry fee!`, 'error');
+            showToast(`NEED ${tournament.entryFee} STARS`, 'error');
           } else {
-            showToast('Could not start tournament', 'error');
+            showToast('COULD NOT START', 'error');
           }
           return;
         }
         TelegramBridge.haptic('success');
-        nav.go('arena', {
-          roundSpec: startRes.roundSpec,
-          tournamentId: tournament.id,
-          spectating: spectate,
-        });
+        const goArena = () =>
+          nav.go('arena', {
+            roundSpec: startRes.roundSpec,
+            tournamentId: tournament.id,
+            spectating: spectate,
+          });
+        if (lobbyWorld) {
+          lobbyWorld.playExitTransition(goArena);
+        } else {
+          goArena();
+        }
       };
 
-      const renderRoster = () => {
+      const syncHud = () => {
         tournament = TournamentManager.getTournament(tournament.id) || tournament;
         const poolEl = container.querySelector('#lobbyPoolVal');
         const countEl = container.querySelector('#lobbyPlayerCount');
-        const gridEl = container.querySelector('#lobbyAvatarGrid');
         const readyBtn = container.querySelector('#btnTourneyReady');
 
-        if (poolEl) poolEl.textContent = `${tournament.prizePool} $CLICK`;
+        if (poolEl) {
+          poolEl.innerHTML = isAdminOfficial
+            ? `OFFICIAL`
+            : `${renderPixelIcon('star', '#FFB800', 10)} <span>${tournament.prizePool}</span>`;
+        }
         if (countEl) {
           countEl.textContent = `${tournament.participants.length} / ${tournament.maxPlayers}`;
         }
@@ -83,108 +93,79 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
         const localEntry = tournament.participants.find((p) => p.isLocal);
         if (readyBtn) {
           if (!localEntry) {
-            readyBtn.textContent = `JOIN & READY (-${tournament.entryFee} $CLICK)`;
+            const feeTxt = tournament.entryFee === 0 || isAdminOfficial ? 'FREE' : `-${tournament.entryFee}`;
+            readyBtn.innerHTML = `${renderPixelIcon('ready', '#FFFFFF', 14)}<span>JOIN &amp; READY (${feeTxt})</span>`;
+          } else if (localEntry.ready) {
+            readyBtn.innerHTML = `${renderPixelIcon('check', '#FFFFFF', 14)}<span>READY (LOCKED IN)</span>`;
           } else {
-            readyBtn.textContent = localEntry.ready ? '✅ READY (LOCKED IN)' : 'TAP TO READY UP';
+            readyBtn.innerHTML = `${renderPixelIcon('ready', '#FFFFFF', 14)}<span>TAP TO READY UP</span>`;
           }
         }
-
-        if (!gridEl) return;
-        const shown = tournament.participants.slice(-16).reverse();
-        gridEl.innerHTML = '';
-        for (const p of shown) {
-          const cell = document.createElement('div');
-          cell.className = `roster-cell ${p.isLocal ? 'is-me' : ''}`;
-          cell.innerHTML = `
-            <canvas class="pixelated" width="36" height="36"></canvas>
-            <div class="roster-name">${escapeHtml(p.name)}</div>
-          `;
-          const c = cell.querySelector('canvas');
-          const cctx = c?.getContext('2d');
-          if (cctx && p.config) {
-            renderCharacter(cctx, p.config, 0, 0, 3, { facing: 'down', showNumber: true });
-          }
-          gridEl.appendChild(cell);
-        }
-      };
-
-      const spawnReactionFloat = (emoji) => {
-        const stage = container.querySelector('#lobbyReactionsFloat');
-        if (!stage) return;
-        const chip = document.createElement('div');
-        chip.className = 'reaction-pop';
-        chip.textContent = emoji;
-        chip.style.left = `${14 + Math.random() * 72}%`;
-        stage.appendChild(chip);
-        window.setTimeout(() => {
-          if (chip.parentNode) chip.parentNode.removeChild(chip);
-        }, 900);
+        lobbyWorld?.setCountdown(scheduler.getSecondsLeft(), tournament.participants.length);
       };
 
       container.innerHTML = `
         <div class="topbar">
           <button type="button" class="px-btn topbar-back" id="btnTourneyLobbyBack">
-            ← HUB
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HUB</span>
           </button>
-          <span class="tier-badge" style="color:${tier.badgeColor};border-color:${tier.badgeColor};background:${tier.badgeBg};">
-            ${tier.name}
+          <span class="tier-badge" style="color:${tier.badgeColor};box-shadow:inset 0 0 0 2px ${tier.badgeColor};background:#0B0E14;font-size:8px;">
+            ${tier.rangeLabel || tier.name}
           </span>
-          <div class="balance-badge">🪙 ${Economy.getBalance()}</div>
+          ${renderCurrencyHeader(
+            Economy.isAdmin(),
+            Economy.getBalance()
+          )}
         </div>
 
-        <section class="px-card lobby-header-card">
-          <div class="lobby-title-row">
-            <h2 style="margin:0;font-size:18px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              ${escapeHtml(tournament.name)}
-            </h2>
-            ${isPrivate ? renderPixelSvgIcon('lock', '#FFB800', 18) : renderPixelSvgIcon('trophy', tier.badgeColor, 18)}
+        <section class="lobby-world-wrap lobby-world-wrap--tourney">
+          <canvas id="tourneyLobbyCanvas" class="pixelated lobby-world-canvas"></canvas>
+          <div class="lobby-world-hud">
+            <span class="mono lobby-hud-chip tourney-countdown is-green" id="tourneyCountdown" data-testid="tourney-lobby-countdown">
+              00:${String(scheduler.getSecondsLeft()).padStart(2, '0')}
+            </span>
+            <span class="mono lobby-hud-chip" id="lobbyPlayerCount" data-testid="tourney-player-count">
+              ${tournament.participants.length} / ${tournament.maxPlayers}
+            </span>
+            <span class="mono lobby-hud-chip lobby-hud-chip--gold" id="lobbyPoolVal" data-testid="tourney-live-pool">
+              ${isAdminOfficial ? 'OFFICIAL' : `${renderPixelIcon('star', '#FFB800', 10)} <span>${tournament.prizePool}</span>`}
+            </span>
           </div>
-          <div class="mono" style="font-size:11px;color:var(--text-muted);">
-            Host ${escapeHtml(tournament.hostName)} · ID ${tournament.id} · ${tournament.visibility.toUpperCase()}
-          </div>
-
-          <div class="tourney-countdown is-green" id="tourneyCountdown" data-testid="tourney-lobby-countdown">
-            00:${String(scheduler.getSecondsLeft()).padStart(2, '0')}
-          </div>
-
-          <div class="stat-grid-2">
-            <div class="stat-cell">
-              <span class="stat-cell-label">PLAYERS</span>
-              <span class="stat-cell-val" id="lobbyPlayerCount" data-testid="tourney-player-count">
-                ${tournament.participants.length} / ${tournament.maxPlayers}
-              </span>
-            </div>
-            <div class="stat-cell">
-              <span class="stat-cell-label">LIVE PRIZE POOL</span>
-              <span class="stat-cell-val" id="lobbyPoolVal" style="color:#FFB800;" data-testid="tourney-live-pool">
-                ${tournament.prizePool} $CLICK
-              </span>
+          <div class="lobby-joystick-anchor">
+            <div class="joystick-pad" id="tourneyJoyPad" aria-label="Move in Lobby">
+              <div class="joystick-knob" id="tourneyJoyKnob"></div>
             </div>
           </div>
-
-          <div class="games-strip" aria-label="Game Sequence">
-            ${tournament.games
-              .map((gid, i) => {
-                const g = TOURNAMENT_GAMES[gid];
-                return `<span class="game-chip mono">${i + 1}. ${g ? g.shortName : gid}</span>`;
-              })
-              .join('')}
+          <div class="lobby-emote-overlay">
+            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyWait">
+              ${renderPixelIcon('ready', '#00B86B', 14)}
+              <span>WAVE</span>
+            </button>
+            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyTaunt">
+              ${renderPixelIcon('sparkle', '#FFB800', 14)}
+              <span>TAUNT</span>
+            </button>
+            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyGg">
+              ${renderPixelIcon('thumbsup', '#3F8EFF', 14)}
+              <span>GG</span>
+            </button>
           </div>
         </section>
 
-        <section class="px-card roster-panel" style="position:relative;">
-          <div class="section-label">
-            <span>LIVE PLAYERS (MIN ${tournament.minPlayers})</span>
-            <span class="section-value">JOINING LIVE</span>
+        <div class="px-card" style="padding:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span style="font-family:var(--font-display);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                ${escapeHtml(tournament.name)}
+              </span>
+              ${isAdminOfficial ? renderAdminBadge() : ''}
+              ${isPrivate ? renderPixelSvgIcon('lock', '#FFB800', 14) : ''}
+            </div>
+            <div class="mono" style="font-size:7px;color:var(--text-muted);margin-top:2px;">
+              ${tournament.games.map((gid) => TOURNAMENT_GAMES[gid]?.shortName || gid).join(' → ')} · MIN ${tournament.minPlayers}
+            </div>
           </div>
-          <div class="roster-grid" id="lobbyAvatarGrid" data-testid="tourney-avatar-grid"></div>
-          <div class="reaction-float-layer" id="lobbyReactionsFloat" aria-hidden="true"></div>
-        </section>
-
-        <div class="reaction-bar" aria-label="Emoji Reactions">
-          ${LOBBY_REACTIONS.map(
-            (em) => `<button type="button" class="reaction-btn" data-emoji="${em}">${em}</button>`
-          ).join('')}
         </div>
 
         <div class="lobby-actions-stack">
@@ -194,7 +175,8 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
             id="btnTourneyReady"
             data-testid="tourney-ready-btn"
           >
-            ✅ I'M READY
+            ${renderPixelIcon('ready', '#FFFFFF', 14)}
+            <span>I'M READY</span>
           </button>
 
           ${
@@ -202,35 +184,63 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
               ? `
             <div class="host-controls-grid">
               <button type="button" class="px-btn px-btn--gold" id="btnHostStartNow" data-testid="host-start-now-btn">
-                ▶ START NOW
+                ${renderPixelIcon('play', '#0B0E14', 14)}
+                <span>START NOW</span>
               </button>
               <button type="button" class="px-btn px-btn--pink" id="btnHostCancel" data-testid="host-cancel-btn">
-                ❌ CANCEL
+                ${renderPixelIcon('cross', '#FFFFFF', 14)}
+                <span>CANCEL</span>
               </button>
               <button type="button" class="px-btn" id="btnHostShare" data-testid="host-share-btn">
-                🔗 SHARE
+                ${renderPixelIcon('share', '#FFFFFF', 14)}
+                <span>SHARE</span>
               </button>
               <button type="button" class="px-btn" id="btnHostSpectate" data-testid="host-spectate-btn">
-                👀 SPECTATE
+                ${renderPixelIcon('eye', '#00E5FF', 14)}
+                <span>SPECTATE</span>
               </button>
             </div>
           `
               : `
             <button type="button" class="px-btn px-btn--full" id="btnHostShare" data-testid="guest-share-btn">
-              🔗 SHARE INVITE
+              ${renderPixelIcon('share', '#FFFFFF', 14)}
+              <span>SHARE INVITE</span>
             </button>
           `
           }
         </div>
-
-        <div class="host-rep-footer mono">
-          ★ ${Number(tournament.hostReputation || 5.0).toFixed(1)} HOST REPUTATION · AUTO-REFUND IF &lt;${tournament.minPlayers}
-        </div>
       `;
 
-      renderRoster();
+      const canvas = container.querySelector('#tourneyLobbyCanvas');
+      const padEl = container.querySelector('#tourneyJoyPad');
+      const knobEl = container.querySelector('#tourneyJoyKnob');
+
+      lobbyWorld = createInteractiveLobbyWorld({
+        canvas,
+        joystickPadEl: padEl,
+        joystickKnobEl: knobEl,
+        title: tournament.name,
+        subtitle: isAdminOfficial ? 'OFFICIAL' : tournament.visibility.toUpperCase(),
+        maxPlayers: tournament.maxPlayers,
+        totalCountdownSec: totalCountdown,
+        initialActors: tournament.participants,
+      });
+
+      syncHud();
 
       container.querySelector('#btnTourneyLobbyBack').onclick = () => nav.go('tournaments');
+      container.querySelector('#btnTLobbyWait').onclick = () => {
+        lobbyWorld.triggerEmote('emote_waiting', 'emote_wait_wave');
+        TelegramBridge.haptic('light');
+      };
+      container.querySelector('#btnTLobbyTaunt').onclick = () => {
+        const res = lobbyWorld.triggerEmote('emote_taunt', 'emote_taunt_point');
+        if (res.ok) TelegramBridge.haptic('light');
+      };
+      container.querySelector('#btnTLobbyGg').onclick = () => {
+        const res = lobbyWorld.triggerEmote('emote_gg', 'emote_gg_basic');
+        if (res.ok) TelegramBridge.haptic('light');
+      };
 
       container.querySelector('#btnTourneyReady').onclick = () => {
         const current = TournamentManager.getTournament(tournament.id);
@@ -240,18 +250,23 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
           if (!joinRes.ok) {
             showToast(
               joinRes.reason === 'insufficient_entry'
-                ? `Need ${tournament.entryFee} $CLICK!`
-                : 'Unable to join',
+                ? `NEED ${tournament.entryFee} STARS`
+                : 'UNABLE TO JOIN',
               'error'
             );
             return;
           }
-          showToast(`Joined! -${tournament.entryFee} $CLICK`, 'success');
+          showToast(
+            tournament.entryFee > 0 && !isAdminOfficial
+              ? `JOINED (-${tournament.entryFee} STARS)`
+              : 'JOINED',
+            'success'
+          );
         } else {
           TournamentManager.toggleLocalReady(tournament.id);
         }
         TelegramBridge.haptic('light');
-        renderRoster();
+        syncHud();
       };
 
       const shareBtn = container.querySelector('#btnHostShare');
@@ -267,20 +282,13 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
           TelegramBridge.haptic('warning');
           showToast(
             res.refunded > 0
-              ? `Cancelled · 100% refund (+${res.refunded} $CLICK)`
-              : 'Tournament cancelled',
+              ? `CANCELLED · +${res.refunded} STARS REFUNDED`
+              : 'TOURNAMENT CANCELLED',
             'gold'
           );
           nav.go('tournaments');
         };
       }
-
-      container.querySelectorAll('.reaction-btn').forEach((btn) => {
-        btn.onclick = () => {
-          TelegramBridge.haptic('light');
-          spawnReactionFloat(btn.dataset.emoji);
-        };
-      });
 
       const timerEl = container.querySelector('#tourneyCountdown');
       secondTimer = window.setInterval(() => {
@@ -288,17 +296,15 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
         const tick = scheduler.tickSecond(fresh.participants.length);
         if (timerEl) {
           timerEl.textContent = `00:${String(tick.secondsLeft).padStart(2, '0')}`;
-          timerEl.className = `tourney-countdown is-${tick.phase}`;
+          timerEl.className = `mono lobby-hud-chip tourney-countdown is-${tick.phase}`;
         }
+        lobbyWorld?.setCountdown(tick.secondsLeft, fresh.participants.length);
 
         if (tick.action === 'start') {
           launchMatch(false);
         } else if (tick.action === 'cancel') {
           const res = TournamentManager.cancelTournament(tournament.id, 'Minimum players not met');
-          showToast(
-            `Not enough players (<${tournament.minPlayers}). 100% refund (+${res.refunded} $CLICK)!`,
-            'gold'
-          );
+          showToast(`NOT ENOUGH PLAYERS · +${res.refunded} STARS REFUNDED`, 'gold');
           nav.go('tournaments');
         }
       }, 1000);
@@ -306,19 +312,22 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
       joinTimer = window.setInterval(() => {
         const fresh = TournamentManager.getTournament(tournament.id) || tournament;
         const joined = scheduler.stepMockJoins(
-          500,
+          900,
           fresh.participants.length,
           fresh.maxPlayers
         );
         if (joined) {
           TournamentManager.addParticipant(tournament.id, joined);
-          renderRoster();
+          lobbyWorld?.spawnParticipant(joined, true);
+          syncHud();
         }
-      }, 500);
+      }, 900);
     },
 
     unmount() {
       leftLobby = true;
+      lobbyWorld?.destroy();
+      lobbyWorld = null;
       if (secondTimer) clearInterval(secondTimer);
       if (joinTimer) clearInterval(joinTimer);
       secondTimer = null;
