@@ -16,6 +16,11 @@ import {
   MASK_TYPES,
   PALETTE,
 } from '../config/palette.js';
+import {
+  drawPixelRectsOnCanvas,
+  getDynamicPlayerRects,
+  getWatcherDollRects,
+} from '../components/PixelAssets.js';
 import { getPlateStyleMeta, PLATE_STYLE_IDS } from '../data/numbers.js';
 
 export const GRID_SIZE = 16;
@@ -1293,82 +1298,71 @@ const dollCache = new Map();
 
 export function getDollSprite(state = 'green') {
   if (typeof document === 'undefined') return null;
-  if (dollCache.has(state)) return dollCache.get(state);
+  const key =
+    state === 'transition' || state === 'warning'
+      ? 'warning'
+      : state === 'red'
+      ? 'red'
+      : 'green';
+  if (dollCache.has(key)) return dollCache.get(key);
 
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 32;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const px = (x, y, w, h, color) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, w, h);
-    };
     ctx.clearRect(0, 0, 32, 32);
     ctx.imageSmoothingEnabled = false;
-
-    px(8, 29, 16, 2, 'rgba(0, 0, 0, 0.45)');
-    px(10, 28, 4, 2, '#111827');
-    px(18, 28, 4, 2, '#111827');
-    px(11, 25, 3, 3, '#FFFFFF');
-    px(18, 25, 3, 3, '#FFFFFF');
-    px(11, 23, 3, 2, '#F5C6A0');
-    px(18, 23, 3, 2, '#F5C6A0');
-
-    px(9, 16, 14, 7, '#FF8C42');
-    px(7, 20, 18, 3, '#FF8C42');
-    px(11, 19, 1, 4, '#C2410C');
-    px(16, 19, 1, 4, '#C2410C');
-    px(20, 19, 1, 4, '#C2410C');
-    px(7, 22, 18, 1, '#9A3412');
-
-    px(10, 13, 12, 4, '#FFD700');
-    px(7, 14, 3, 5, '#FFB800');
-    px(22, 14, 3, 5, '#FFB800');
-    px(11, 13, 2, 4, '#FF8C42');
-    px(19, 13, 2, 4, '#FF8C42');
-    px(7, 19, 2, 2, '#F5C6A0');
-    px(23, 19, 2, 2, '#F5C6A0');
-
-    px(4, 7, 4, 7, '#0B0E14');
-    px(24, 7, 4, 7, '#0B0E14');
-    px(3, 10, 4, 5, '#111827');
-    px(25, 10, 4, 5, '#111827');
-    px(6, 7, 2, 2, '#FF2D7A');
-    px(24, 7, 2, 2, '#FF2D7A');
-
-    px(9, 3, 14, 9, '#0B0E14');
-    px(10, 2, 12, 2, '#0B0E14');
-
-    if (state === 'green') {
-      px(11, 4, 10, 2, '#1F2937');
-      px(10, 11, 12, 1, '#1E293B');
-      px(13, 12, 6, 1, '#F5C6A0');
-      px(15, 14, 2, 1, '#00B86B');
-    } else if (state === 'transition') {
-      px(13, 6, 9, 6, '#F5C6A0');
-      px(10, 3, 12, 3, '#0B0E14');
-      px(9, 5, 5, 7, '#0B0E14');
-      px(18, 8, 2, 1, '#0B0E14');
-      px(15, 14, 2, 1, '#FFB800');
-    } else {
-      px(10, 6, 12, 6, '#F5C6A0');
-      px(10, 3, 12, 3, '#0B0E14');
-      px(12, 4, 8, 1, '#334155');
-      px(11, 9, 2, 1, '#FF8FB8');
-      px(19, 9, 2, 1, '#FF8FB8');
-      px(12, 7, 3, 2, '#0B0E14');
-      px(17, 7, 3, 2, '#0B0E14');
-      px(12, 7, 2, 2, '#E63946');
-      px(18, 7, 2, 2, '#E63946');
-      px(13, 7, 1, 1, '#FFFFFF');
-      px(18, 7, 1, 1, '#FFFFFF');
-      px(15, 10, 2, 1, '#FF2D7A');
-    }
+    drawPixelRectsOnCanvas(ctx, getWatcherDollRects(key), 0, 0, 1);
   }
 
-  dollCache.set(state, canvas);
+  dollCache.set(key, canvas);
   return canvas;
+}
+
+/* =====================================================================
+   3-FRAME PIXEL ELIMINATION SMOKE/DUST PUFF CACHE (32x32 -> scaled)
+   ===================================================================== */
+const puffCache = new Map();
+
+export function getEliminationPuffSprite(frame = 0, targetSize = 32, suitColor = '#00B86B') {
+  if (typeof document === 'undefined') return null;
+  const stage = Math.max(0, Math.min(2, Math.floor(Number(frame) || 0)));
+  const size = Math.max(16, Math.round(Number(targetSize) || 32));
+  const colorKey = String(suitColor || '#00B86B').toUpperCase();
+  const key = `${stage}:${size}:${stage === 0 ? colorKey : 'any'}`;
+  if (puffCache.has(key)) return puffCache.get(key);
+
+  const base = document.createElement('canvas');
+  base.width = 32;
+  base.height = 32;
+  const bctx = base.getContext('2d');
+  if (bctx) {
+    bctx.clearRect(0, 0, 32, 32);
+    bctx.imageSmoothingEnabled = false;
+    drawPixelRectsOnCanvas(
+      bctx,
+      getDynamicPlayerRects({ tracksuitColor: colorKey, state: 'eliminated', frame: stage }),
+      4,
+      0,
+      1
+    );
+  }
+
+  if (size === 32) {
+    puffCache.set(key, base);
+    return base;
+  }
+  const scaled = document.createElement('canvas');
+  scaled.width = size;
+  scaled.height = size;
+  const sctx = scaled.getContext('2d');
+  if (sctx) {
+    sctx.imageSmoothingEnabled = false;
+    sctx.drawImage(base, 0, 0, size, size);
+  }
+  puffCache.set(key, scaled);
+  return scaled;
 }
 
 if (typeof window !== 'undefined') {
@@ -1380,6 +1374,7 @@ if (typeof window !== 'undefined') {
     getScaledWalkSprite,
     getScaledIdleSprite,
     getScaledFallSprite,
+    getEliminationPuffSprite,
     renderCharacter,
     renderCharacterFast,
     getSpriteCacheSize,

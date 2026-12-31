@@ -12,14 +12,12 @@ import {
   MASK_TYPES,
   PALETTE,
 } from '../config/palette.js';
+import { PlayerSprite } from '../components/PixelAssets.js';
 import {
   clampPlayerNumber,
   exportCharacterPng,
   formatPlayerNumber,
-  IDLE_POSES,
   randomizeCharacter,
-  renderCharacter,
-  WALK_POSES,
 } from '../engine/CharacterEngine.js';
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
@@ -47,7 +45,55 @@ export function CustomizeScreen(container, nav) {
     return false;
   };
 
+  let lastFrameIndex = -1;
+
+  const renderPreviewSprite = (frame = 0) => {
+    const host = container.querySelector('#creatorSpriteHost');
+    if (!host) return;
+    const state = previewMode === 'walk' ? 'running' : 'idle';
+    host.innerHTML = PlayerSprite({
+      ...draft,
+      tracksuitColor: draft.bodyColor,
+      playerNumber: draft.number,
+      direction: facing,
+      state,
+      frame,
+      size: 120,
+    });
+  };
+
+  const renderPedestalSvg = (accentColor = '#00B86B') => `
+    <svg class="creator-pedestal-svg" viewBox="0 0 64 20" shape-rendering="crispEdges" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <!-- Outer dark silhouette -->
+      <rect x="6" y="4" width="52" height="14" fill="#07090F"/>
+      <rect x="4" y="6" width="56" height="10" fill="#07090F"/>
+      <!-- Top checkered arcade stage floor -->
+      <rect x="8" y="5" width="48" height="7" fill="#1C2436"/>
+      <rect x="12" y="5" width="8" height="3" fill="#2A3650"/>
+      <rect x="28" y="5" width="8" height="3" fill="#2A3650"/>
+      <rect x="44" y="5" width="8" height="3" fill="#2A3650"/>
+      <rect x="6" y="8" width="8" height="3" fill="#2A3650"/>
+      <rect x="20" y="8" width="8" height="3" fill="#2A3650"/>
+      <rect x="36" y="8" width="8" height="3" fill="#2A3650"/>
+      <rect x="50" y="8" width="8" height="3" fill="#2A3650"/>
+      <!-- Glowing inner spotlight tile -->
+      <rect x="18" y="6" width="28" height="4" fill="#3B4D70"/>
+      <rect x="22" y="7" width="20" height="2" fill="#FFFFFF" opacity="0.22"/>
+      <!-- Glowing rim stripe -->
+      <rect x="6" y="11" width="52" height="2" fill="${accentColor}"/>
+      <rect x="10" y="11" width="44" height="1" fill="#FFFFFF" opacity="0.45"/>
+      <!-- Metallic base bevel & corner rivets -->
+      <rect x="6" y="13" width="52" height="4" fill="#141A26"/>
+      <rect x="6" y="15" width="52" height="2" fill="#0B0E14"/>
+      <rect x="9" y="14" width="2" height="2" fill="#FFB800"/>
+      <rect x="53" y="14" width="2" height="2" fill="#FFB800"/>
+      <rect x="24" y="14" width="16" height="1" fill="#2D3A54"/>
+    </svg>
+  `;
+
   const renderUI = () => {
+    const setGlow = Inventory.getPrimarySetGlowColor();
+    const glowStyle = setGlow ? `background-image:radial-gradient(circle, ${setGlow}38 0%, transparent 72%);` : '';
     container.innerHTML = `
       <div class="topbar">
         <button type="button" class="px-btn topbar-back" id="btnBackHome" data-testid="custom-back-btn">
@@ -58,40 +104,52 @@ export function CustomizeScreen(container, nav) {
         ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
       </div>
 
-      <section class="pixel-panel pixel-panel--green creator-stage">
-        <div class="pixel-avatar-frame creator-preview-box">
-          <canvas
-            id="creatorPreview"
-            class="pixelated"
-            width="96"
-            height="96"
-            aria-label="Live pixel avatar preview"
-          ></canvas>
-          <div class="pixel-pedestal" aria-hidden="true"></div>
+      <div class="customize-layout">
+        <div class="customize-col-left">
+          <section class="pixel-panel pixel-panel--green creator-stage customize-stage-card">
+            <div class="pixel-avatar-frame creator-preview-box" style="${glowStyle}">
+              <div class="creator-spotlight-beam" aria-hidden="true"></div>
+              <div
+                id="creatorSpriteHost"
+                class="pixelated creator-sprite-host"
+                aria-label="Live 24x32 pixel avatar preview"
+              >
+                ${PlayerSprite({
+                  ...draft,
+                  tracksuitColor: draft.bodyColor,
+                  playerNumber: draft.number,
+                  direction: facing,
+                  state: previewMode === 'walk' ? 'running' : 'idle',
+                  frame: Math.max(0, lastFrameIndex),
+                  size: 120,
+                })}
+              </div>
+              ${renderPedestalSvg(setGlow || '#00B86B')}
+            </div>
+            <div class="creator-meta">
+              <div class="mono" id="creatorNumberLabel" style="font-size:11px;font-weight:700;color:#FFB800;text-shadow:1px 1px 0 #000;">
+                PLAYER #${formatPlayerNumber(draft.number, draft.numberCode)}
+              </div>
+              <div class="facing-row">
+                ${FACING_DIRECTIONS.map((dir) => {
+                  const arrows = { down: 'D', up: 'U', left: 'L', right: 'R' };
+                  const glyphs = { down: '▼', up: '▲', left: '◀', right: '▶' };
+                  return `<button type="button" class="facing-btn ${
+                    facing === dir ? 'is-active' : ''
+                  }" data-facing="${dir}" aria-label="Face ${arrows[dir]}">${glyphs[dir]}</button>`;
+                }).join('')}
+                <button type="button" class="chip-btn ${previewMode === 'idle' ? 'is-selected' : ''}" data-preview-mode="idle" style="padding:4px 6px;font-size:7px;">IDLE</button>
+                <button type="button" class="chip-btn ${previewMode === 'walk' ? 'is-selected' : ''}" data-preview-mode="walk" style="padding:4px 6px;font-size:7px;">WALK</button>
+              </div>
+              <div class="mono" style="font-size:8px;color:var(--text-muted);">
+                24X32 16-BIT · TRAIL <span style="color:${draft.trail};">■</span>
+              </div>
+            </div>
+          </section>
         </div>
-        <div class="creator-meta">
-          <div class="mono" style="font-size:11px;font-weight:700;color:#FFB800;">
-            PLAYER #${formatPlayerNumber(draft.number, draft.numberCode)}
-          </div>
-          <div class="facing-row">
-            ${FACING_DIRECTIONS.map((dir) => {
-              const arrows = { down: 'D', up: 'U', left: 'L', right: 'R' };
-              const glyphs = { down: '▼', up: '▲', left: '◀', right: '▶' };
-              return `<button type="button" class="facing-btn ${
-                facing === dir ? 'is-active' : ''
-              }" data-facing="${dir}" aria-label="Face ${arrows[dir]}">${glyphs[dir]}</button>`;
-            }).join('')}
-            <button type="button" class="chip-btn ${previewMode === 'idle' ? 'is-selected' : ''}" data-preview-mode="idle" style="padding:4px 6px;font-size:7px;">IDLE</button>
-            <button type="button" class="chip-btn ${previewMode === 'walk' ? 'is-selected' : ''}" data-preview-mode="walk" style="padding:4px 6px;font-size:7px;">WALK</button>
-          </div>
-          <div class="mono" style="font-size:8px;color:var(--text-muted);">
-            16X16 · TRAIL <span style="color:${draft.trail};">■</span>
-          </div>
-        </div>
-      </section>
 
-      <div class="creator-sections">
-        <section class="pixel-panel">
+        <div class="creator-sections customize-col-right">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>TRACKSUIT COLOR</span>
             <span class="section-value">${draft.bodyColor}</span>
@@ -116,7 +174,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>SKIN & NUMBER ${Inventory.isCustomRangeUnlocked() ? '(1–999)' : '(1–99 FREE)'}</span>
             <span class="section-value">#${formatPlayerNumber(draft.number, draft.numberCode)}</span>
@@ -139,7 +197,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>HAIR STYLE & COLOR</span>
             <span class="section-value">${draft.hairStyle}</span>
@@ -166,7 +224,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>MASK (FACE/△/○/□)</span>
             <span class="section-value">${draft.mask || 'FACE'}</span>
@@ -185,7 +243,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>ACCESSORY</span>
             <span class="section-value">${draft.accessory}</span>
@@ -202,7 +260,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>JACKET</span>
             <span class="section-value">${draft.jacket || 'none'}</span>
@@ -218,7 +276,7 @@ export function CustomizeScreen(container, nav) {
           </div>
         </section>
 
-        <section class="pixel-panel">
+        <section class="pixel-panel customize-card">
           <div class="section-label">
             <span>SHOES & TRAIL</span>
           </div>
@@ -260,6 +318,7 @@ export function CustomizeScreen(container, nav) {
               .join('')}
           </div>
         </section>
+        </div>
       </div>
 
       <div class="creator-footer">
@@ -315,6 +374,9 @@ export function CustomizeScreen(container, nav) {
       draft.number = clampPlayerNumber(numRange.value, maxNum);
       draft.numberCode = null;
       numInput.value = String(draft.number);
+      const labelEl = container.querySelector('#creatorNumberLabel');
+      if (labelEl) labelEl.textContent = `PLAYER #${formatPlayerNumber(draft.number, draft.numberCode)}`;
+      renderPreviewSprite(Math.max(0, lastFrameIndex));
     };
     numInput.onchange = () => {
       draft.number = clampPlayerNumber(numInput.value, maxNum);
@@ -370,28 +432,13 @@ export function CustomizeScreen(container, nav) {
       renderUI();
 
       const tick = (now) => {
-        const canvas = container.querySelector('#creatorPreview');
-        const ctx = canvas?.getContext('2d');
-        if (ctx) {
-          const blink = previewMode === 'idle' && (now % 3000) > 2860;
-          const pose =
-            previewMode === 'walk'
-              ? WALK_POSES[Math.floor(now / 120) % 4]
-              : IDLE_POSES[Math.floor(now / 520) % 2];
-          ctx.clearRect(0, 0, 96, 96);
-          const setGlow = Inventory.getPrimarySetGlowColor();
-          if (setGlow) {
-            ctx.fillStyle = setGlow;
-            ctx.globalAlpha = 0.22;
-            ctx.fillRect(4, 6, 88, 84);
-            ctx.globalAlpha = 1;
-          }
-          renderCharacter(ctx, draft, 0, 0, 6, {
-            facing,
-            blink,
-            showNumber: true,
-            pose,
-          });
+        const frameIdx =
+          previewMode === 'walk'
+            ? Math.floor(now / 180) % 2
+            : Math.floor(now / 520) % 2;
+        if (frameIdx !== lastFrameIndex) {
+          lastFrameIndex = frameIdx;
+          renderPreviewSprite(frameIdx);
         }
         rafId = requestAnimationFrame(tick);
       };

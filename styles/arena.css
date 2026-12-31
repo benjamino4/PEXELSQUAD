@@ -23,7 +23,79 @@
   image-rendering: crisp-edges;
 }
 
-/* Hard flat state border (zero smooth glow blur) */
+/* Daytime Red Light courtyard high-contrast arcade HUD backing */
+.arena-screen--courtyard {
+  background-color: #68B8E8;
+}
+
+.arena-screen--courtyard .hud-box,
+.arena-screen--courtyard .hud-timer,
+.arena-screen--courtyard .hud-round,
+.arena-screen--courtyard .hud-readout,
+.arena-screen--courtyard .hud-debug {
+  background-color: rgba(11, 14, 20, 0.94);
+  border-color: #000000;
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 0 0 2px #364564,
+    3px 3px 0 #000000;
+}
+
+.arena-screen--courtyard .hud-round {
+  color: #E2E8F0;
+}
+
+.arena-screen--courtyard #hudDistVal {
+  color: #FDE68A !important;
+}
+
+.arena-screen--courtyard .hud-banner {
+  border-width: 3px;
+  border-color: #000000;
+  box-shadow:
+    inset 0 3px 0 #5AF0AE,
+    inset 0 -3px 0 #006E40,
+    0 0 0 2px #0B0E14,
+    5px 5px 0 #000000;
+}
+
+.arena-screen--courtyard .hud-banner--transition {
+  box-shadow:
+    inset 0 3px 0 #FFE880,
+    inset 0 -3px 0 #996E00,
+    0 0 0 2px #0B0E14,
+    5px 5px 0 #000000;
+}
+
+.arena-screen--courtyard .hud-banner--red {
+  box-shadow:
+    inset 0 3px 0 #FF808B,
+    inset 0 -3px 0 #8A1E27,
+    0 0 0 2px #0B0E14,
+    5px 5px 0 #000000;
+}
+
+.arena-screen--courtyard .arena-glow--red {
+  box-shadow:
+    inset 0 0 0 7px #E63946,
+    inset 0 0 96px rgba(200, 16, 46, 0.62);
+}
+
+.arena-screen--courtyard .joystick-pad {
+  background-color: rgba(11, 14, 20, 0.90);
+}
+
+.arena-screen--courtyard .hud-minimap-frame {
+  box-shadow:
+    inset 0 0 0 2px #364564,
+    4px 4px 0 #000000;
+}
+
+.arena-screen--courtyard .hud-minimap {
+  background-color: #DFB473;
+}
+
+/* Peripheral state borders & vignettes */
 .arena-glow {
   position: absolute;
   inset: 0;
@@ -31,15 +103,49 @@
 }
 
 .arena-glow--green {
-  box-shadow: inset 0 0 0 4px #00B86B;
+  box-shadow:
+    inset 0 0 0 4px #00B86B,
+    inset 0 0 24px rgba(0, 184, 107, 0.16);
 }
 
 .arena-glow--transition {
-  box-shadow: inset 0 0 0 4px #FFB800;
+  box-shadow:
+    inset 0 0 0 6px #FFB800,
+    inset 0 0 48px rgba(255, 184, 0, 0.34);
+  animation: amberVignettePulse 0.45s steps(2, end) infinite;
 }
 
 .arena-glow--red {
-  box-shadow: inset 0 0 0 6px #FF2D7A;
+  box-shadow:
+    inset 0 0 0 6px #E63946,
+    inset 0 0 72px rgba(230, 57, 70, 0.56);
+  animation: redVignettePulse 0.72s ease-in-out infinite;
+}
+
+@keyframes amberVignettePulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 6px #FFB800,
+      inset 0 0 40px rgba(255, 184, 0, 0.28);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 8px #FFE066,
+      inset 0 0 62px rgba(255, 184, 0, 0.48);
+  }
+}
+
+@keyframes redVignettePulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 6px #E63946,
+      inset 0 0 58px rgba(230, 57, 70, 0.42);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 8px #FF2D7A,
+      inset 0 0 92px rgba(230, 57, 70, 0.72);
+  }
 }
 
 .arena-flash {
@@ -59,7 +165,7 @@
   opacity: 1;
 }
 
-/* Pointer pass-through HUD layer */
+/* Pointer pass-through HUD layer with safe-area padding */
 .arena-hud {
   position: absolute;
   inset: 0;
@@ -67,14 +173,42 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px;
+  padding-top: max(18px, calc(env(safe-area-inset-top, 0px) + 12px));
+  padding-right: max(16px, calc(env(safe-area-inset-right, 0px) + 14px));
+  padding-bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  padding-left: max(16px, calc(env(safe-area-inset-left, 0px) + 14px));
 }
 
 .hud-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+@media (min-width: 900px) {
+  .arena-hud {
+    padding: 20px 24px 20px;
+  }
+  .hud-timer {
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+  .hud-box {
+    font-size: 10px;
+    padding: 6px 10px;
+  }
+  .hud-banner {
+    font-size: 12px;
+    padding: 10px 20px;
+  }
+  .hold-arcade-btn {
+    min-width: 184px;
+    min-height: 76px;
+    font-size: 11px;
+  }
 }
 
 .hud-col-left {
@@ -186,21 +320,26 @@
 .hud-banner-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 8px;
+  margin-top: 12px;
+  padding: 0 4px;
 }
 
 .hud-banner {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  max-width: 100%;
   background-color: #00B86B;
-  border: 2px solid #000000;
-  box-shadow: inset 0 2px 0 #36E299, 4px 4px 0 #000000;
-  padding: 8px 12px;
+  border: 3px solid #000000;
+  box-shadow: inset 0 3px 0 #5AF0AE, inset 0 -3px 0 #006E40, 4px 4px 0 #000000;
+  padding: 8px 14px;
   font-family: var(--font-display);
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  font-size: clamp(8px, 2.6vw, 10px);
+  line-height: 1.3;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  text-align: center;
   color: #FFFFFF;
   text-shadow:
     -1px -1px 0 #000000,
@@ -213,15 +352,35 @@
 
 .hud-banner--transition {
   background-color: #FFB800;
-  box-shadow: inset 0 2px 0 #FFE066, 4px 4px 0 #000000;
+  box-shadow: inset 0 3px 0 #FFE880, inset 0 -3px 0 #996E00, 4px 4px 0 #000000;
   color: #0B0E14;
   text-shadow: none;
+  animation: bannerWarnPulse 0.35s steps(2, end) infinite;
 }
 
 .hud-banner--red {
-  background-color: #FF2D7A;
-  box-shadow: inset 0 2px 0 #FF76A9, 4px 4px 0 #000000;
+  background-color: #E63946;
+  box-shadow: inset 0 3px 0 #FF808B, inset 0 -3px 0 #8A1E27, 4px 4px 0 #000000;
   color: #FFFFFF;
+  animation: bannerAlertShake 0.32s steps(4, end) 2, bannerRedPulse 0.8s steps(2, end) infinite 0.64s;
+}
+
+@keyframes bannerWarnPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+@keyframes bannerAlertShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes bannerRedPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.12); }
 }
 
 /* Bottom controls & debug strip */
@@ -257,6 +416,87 @@
   min-height: 44px;
   padding: 8px 12px;
   font-size: 9px;
+}
+
+/* Large high-contrast tactile arcade button for HOLD STILL */
+.hold-arcade-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 144px;
+  min-height: 70px;
+  padding: 10px 16px;
+  border: 3px solid #000000;
+  background-color: #FFB800;
+  color: #0B0E14;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 4px 0 #FFE880,
+    inset 0 -4px 0 #9A6E00,
+    inset 4px 0 0 rgba(255, 232, 128, 0.35),
+    inset -4px 0 0 rgba(122, 86, 0, 0.35),
+    0 6px 0 #000000;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 55ms steps(2, end), box-shadow 55ms steps(2, end), background-color 60ms steps(2, end);
+}
+
+.hold-arcade-btn:hover:not(:disabled) {
+  background-color: #FFC629;
+}
+
+.hold-arcade-btn-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.hold-arcade-btn-hint {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  text-shadow: none;
+}
+
+.hold-arcade-btn.is-held {
+  background-color: #E63946;
+  color: #FFFFFF;
+  text-shadow: 2px 2px 0 #000000;
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 3px 0 #FF808B,
+    inset 0 -3px 0 #8A1E27,
+    0 2px 0 #000000;
+}
+
+.hold-arcade-btn.is-pressed,
+.hold-arcade-btn:active:not(:disabled) {
+  transform: translateY(6px);
+  box-shadow:
+    inset 0 3px 0 rgba(0, 0, 0, 0.35),
+    inset 0 -2px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-glow--transition,
+  .arena-glow--red,
+  .hud-banner--transition,
+  .hud-banner--red {
+    animation: none;
+  }
 }
 
 /* Pixelated Diamond Joystick with Square Knob */

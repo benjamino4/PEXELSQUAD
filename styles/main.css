@@ -4,12 +4,19 @@
  * Pixel tokens & primitives live in styles/pixel-ui.css.
  */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   background-color: #0B0E14;
   color: #FFFFFF;
   font-family: var(--font-display, 'Press Start 2P', monospace);
@@ -25,36 +32,37 @@ body {
   background-size: 16px 16px;
 }
 
-/* Portrait 9:16 mobile container; fills viewport on phones, hard-framed on desktop */
+/* Full-viewport responsive pixel-art arcade frame */
 .app-shell {
   position: relative;
-  width: 100%;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
   height: 100dvh;
-  max-width: 480px;
-  margin: 0 auto;
+  margin: 0;
   background-color: #0B0E14;
-  border-left: 4px solid #000000;
-  border-right: 4px solid #000000;
-  box-shadow: inset 2px 0 0 #2D3A54, inset -2px 0 0 #2D3A54;
+  border: 4px solid #000000;
+  box-shadow:
+    inset 0 0 0 2px #2D3A54,
+    inset 0 0 0 4px #0B0E14;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .app-shell {
-    max-width: 100%;
-    border-left: none;
-    border-right: none;
-    box-shadow: none;
+    border-width: 2px;
+    box-shadow: inset 0 0 0 1px #2D3A54;
   }
 }
 
 .screen-root {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   width: 100%;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -67,10 +75,24 @@ body {
   flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 12px 16px;
+  padding: 14px 18px 18px;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 120ms steps(3, end), transform 120ms steps(3, end);
+}
+
+.screen-view--fullbleed {
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .screen-view {
+    padding: 10px 10px 14px;
+  }
+  .screen-view--fullbleed {
+    padding: 0;
+  }
 }
 
 .screen-view.is-active {

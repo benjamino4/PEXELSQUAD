@@ -105,110 +105,115 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
       };
 
       container.innerHTML = `
-        <div class="topbar">
-          <button type="button" class="px-btn topbar-back" id="btnTourneyLobbyBack">
-            ${renderPixelIcon('back', '#FFFFFF', 14)}
-            <span>HUB</span>
-          </button>
-          <span class="tier-badge" style="color:${tier.badgeColor};box-shadow:inset 0 0 0 2px ${tier.badgeColor};background:#0B0E14;font-size:8px;">
-            ${tier.rangeLabel || tier.name}
-          </span>
-          ${renderCurrencyHeader(
-            Economy.isAdmin(),
-            Economy.getBalance()
-          )}
-        </div>
+        <header class="lobby-unified-hud" aria-label="Tournament Lobby Status Bar">
+          <div class="lobby-hud-left">
+            <button type="button" class="px-btn topbar-back lobby-back-btn" id="btnTourneyLobbyBack">
+              ${renderPixelIcon('back', '#FFFFFF', 14)}
+              <span>HUB</span>
+            </button>
+            <div class="lobby-hud-title-group">
+              <div class="lobby-round-row">
+                <span class="tier-badge" style="color:${tier.badgeColor};box-shadow:inset 0 0 0 2px ${tier.badgeColor};background:#0B0E14;font-size:6px;padding:2px 5px;">
+                  ${tier.rangeLabel || tier.name}
+                </span>
+                ${isAdminOfficial ? renderAdminBadge() : ''}
+                ${isPrivate ? renderPixelSvgIcon('lock', '#FFB800', 12) : ''}
+              </div>
+              <div class="lobby-game-title">${escapeHtml(tournament.name)}</div>
+              <div class="mono" style="font-size:7px;color:var(--text-muted);">
+                ${tournament.games.map((gid) => TOURNAMENT_GAMES[gid]?.shortName || gid).join(' → ')} · MIN ${tournament.minPlayers}
+              </div>
+            </div>
+          </div>
 
-        <section class="lobby-world-wrap lobby-world-wrap--tourney">
-          <canvas id="tourneyLobbyCanvas" class="pixelated lobby-world-canvas"></canvas>
-          <div class="lobby-world-hud">
-            <span class="mono lobby-hud-chip tourney-countdown is-green" id="tourneyCountdown" data-testid="tourney-lobby-countdown">
-              00:${String(scheduler.getSecondsLeft()).padStart(2, '0')}
-            </span>
-            <span class="mono lobby-hud-chip" id="lobbyPlayerCount" data-testid="tourney-player-count">
+          <div class="lobby-hud-stats">
+            <div class="lobby-timer-box is-green" id="tourneyTimerBox">
+              <span class="lobby-timer-caption">START</span>
+              <span class="mono lobby-timer-value" id="tourneyCountdown" data-testid="tourney-lobby-countdown">
+                00:${String(scheduler.getSecondsLeft()).padStart(2, '0')}
+              </span>
+            </div>
+            <span class="mono lobby-score-badge" id="lobbyPlayerCount" data-testid="tourney-player-count">
               ${tournament.participants.length} / ${tournament.maxPlayers}
             </span>
-            <span class="mono lobby-hud-chip lobby-hud-chip--gold" id="lobbyPoolVal" data-testid="tourney-live-pool">
+            <span class="mono lobby-score-badge lobby-score-badge--gold" id="lobbyPoolVal" data-testid="tourney-live-pool">
               ${isAdminOfficial ? 'OFFICIAL' : `${renderPixelIcon('star', '#FFB800', 10)} <span>${tournament.prizePool}</span>`}
             </span>
+            <div class="lobby-hud-balance">
+              ${renderCurrencyHeader(
+                Economy.isAdmin(),
+                Economy.getBalance()
+              )}
+            </div>
           </div>
+        </header>
+
+        <section class="lobby-world-wrap lobby-world-wrap--expanded">
+          <canvas id="tourneyLobbyCanvas" class="pixelated lobby-world-canvas lobby-world-canvas--fill"></canvas>
           <div class="lobby-joystick-anchor">
             <div class="joystick-pad" id="tourneyJoyPad" aria-label="Move in Lobby">
               <div class="joystick-knob" id="tourneyJoyKnob"></div>
             </div>
           </div>
           <div class="lobby-emote-overlay">
-            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyWait">
-              ${renderPixelIcon('ready', '#00B86B', 14)}
+            <button type="button" class="px-btn emote-trigger-btn emote-trigger-btn--wave" id="btnTLobbyWait">
+              ${renderPixelIcon('ready', '#00B86B', 16)}
               <span>WAVE</span>
             </button>
-            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyTaunt">
-              ${renderPixelIcon('sparkle', '#FFB800', 14)}
+            <button type="button" class="px-btn emote-trigger-btn emote-trigger-btn--taunt" id="btnTLobbyTaunt">
+              ${renderPixelIcon('sparkle', '#FFB800', 16)}
               <span>TAUNT</span>
             </button>
-            <button type="button" class="px-btn emote-trigger-btn" id="btnTLobbyGg">
-              ${renderPixelIcon('thumbsup', '#3F8EFF', 14)}
+            <button type="button" class="px-btn emote-trigger-btn emote-trigger-btn--gg" id="btnTLobbyGg">
+              ${renderPixelIcon('thumbsup', '#3F8EFF', 16)}
               <span>GG</span>
             </button>
           </div>
         </section>
 
-        <div class="px-card" style="padding:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:4px;">
-              <span style="font-family:var(--font-display);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                ${escapeHtml(tournament.name)}
-              </span>
-              ${isAdminOfficial ? renderAdminBadge() : ''}
-              ${isPrivate ? renderPixelSvgIcon('lock', '#FFB800', 14) : ''}
-            </div>
-            <div class="mono" style="font-size:7px;color:var(--text-muted);margin-top:2px;">
-              ${tournament.games.map((gid) => TOURNAMENT_GAMES[gid]?.shortName || gid).join(' → ')} · MIN ${tournament.minPlayers}
-            </div>
-          </div>
-        </div>
-
-        <div class="lobby-actions-stack">
-          <button
-            type="button"
-            class="px-btn px-btn--green px-btn--full"
-            id="btnTourneyReady"
-            data-testid="tourney-ready-btn"
-          >
-            ${renderPixelIcon('ready', '#FFFFFF', 14)}
-            <span>I'M READY</span>
-          </button>
-
-          ${
-            isHost
-              ? `
-            <div class="host-controls-grid">
-              <button type="button" class="px-btn px-btn--gold" id="btnHostStartNow" data-testid="host-start-now-btn">
-                ${renderPixelIcon('play', '#0B0E14', 14)}
-                <span>START NOW</span>
-              </button>
-              <button type="button" class="px-btn px-btn--pink" id="btnHostCancel" data-testid="host-cancel-btn">
-                ${renderPixelIcon('cross', '#FFFFFF', 14)}
-                <span>CANCEL</span>
-              </button>
-              <button type="button" class="px-btn" id="btnHostShare" data-testid="host-share-btn">
-                ${renderPixelIcon('share', '#FFFFFF', 14)}
-                <span>SHARE</span>
-              </button>
-              <button type="button" class="px-btn" id="btnHostSpectate" data-testid="host-spectate-btn">
-                ${renderPixelIcon('eye', '#00E5FF', 14)}
-                <span>SPECTATE</span>
-              </button>
-            </div>
-          `
-              : `
-            <button type="button" class="px-btn px-btn--full" id="btnHostShare" data-testid="guest-share-btn">
-              ${renderPixelIcon('share', '#FFFFFF', 14)}
-              <span>SHARE INVITE</span>
+        <footer class="lobby-footer">
+          <div class="lobby-footer-inner lobby-actions-stack">
+            <button
+              type="button"
+              class="px-btn px-btn--green lobby-ready-btn"
+              id="btnTourneyReady"
+              data-testid="tourney-ready-btn"
+            >
+              ${renderPixelIcon('ready', '#FFFFFF', 14)}
+              <span>I'M READY</span>
             </button>
-          `
-          }
-        </div>
+
+            ${
+              isHost
+                ? `
+              <div class="host-controls-grid">
+                <button type="button" class="px-btn px-btn--gold" id="btnHostStartNow" data-testid="host-start-now-btn">
+                  ${renderPixelIcon('play', '#0B0E14', 14)}
+                  <span>START NOW</span>
+                </button>
+                <button type="button" class="px-btn px-btn--pink" id="btnHostCancel" data-testid="host-cancel-btn">
+                  ${renderPixelIcon('cross', '#FFFFFF', 14)}
+                  <span>CANCEL</span>
+                </button>
+                <button type="button" class="px-btn" id="btnHostShare" data-testid="host-share-btn">
+                  ${renderPixelIcon('share', '#FFFFFF', 14)}
+                  <span>SHARE</span>
+                </button>
+                <button type="button" class="px-btn" id="btnHostSpectate" data-testid="host-spectate-btn">
+                  ${renderPixelIcon('eye', '#00E5FF', 14)}
+                  <span>SPECTATE</span>
+                </button>
+              </div>
+            `
+                : `
+              <button type="button" class="px-btn px-btn--full" id="btnHostShare" data-testid="guest-share-btn">
+                ${renderPixelIcon('share', '#FFFFFF', 14)}
+                <span>SHARE INVITE</span>
+              </button>
+            `
+            }
+          </div>
+        </footer>
       `;
 
       const canvas = container.querySelector('#tourneyLobbyCanvas');
@@ -221,9 +226,12 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
         joystickKnobEl: knobEl,
         title: tournament.name,
         subtitle: isAdminOfficial ? 'OFFICIAL' : tournament.visibility.toUpperCase(),
+        gameId: tournament.games?.[0] || '',
         maxPlayers: tournament.maxPlayers,
         totalCountdownSec: totalCountdown,
         initialActors: tournament.participants,
+        expandToContainer: true,
+        showHeaderSign: false,
       });
 
       syncHud();
@@ -291,12 +299,15 @@ export function TournamentLobbyScreen(container, nav, params = {}) {
       }
 
       const timerEl = container.querySelector('#tourneyCountdown');
+      const timerBoxEl = container.querySelector('#tourneyTimerBox');
       secondTimer = window.setInterval(() => {
         const fresh = TournamentManager.getTournament(tournament.id) || tournament;
         const tick = scheduler.tickSecond(fresh.participants.length);
         if (timerEl) {
           timerEl.textContent = `00:${String(tick.secondsLeft).padStart(2, '0')}`;
-          timerEl.className = `mono lobby-hud-chip tourney-countdown is-${tick.phase}`;
+        }
+        if (timerBoxEl) {
+          timerBoxEl.className = `lobby-timer-box is-${tick.phase}`;
         }
         lobbyWorld?.setCountdown(tick.secondsLeft, fresh.participants.length);
 

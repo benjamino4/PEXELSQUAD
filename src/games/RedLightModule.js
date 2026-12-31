@@ -176,9 +176,12 @@ export function createRedLightModule() {
         };
       }
       if (lightPhase === 'transition') {
+        const toRed = scheduler?.nextTarget === 'RED';
         return {
           phase: 'transition',
-          text: `${prefix}THE DOLL IS TURNING`,
+          text: toRed
+            ? `${prefix}WARNING - TURNING!`
+            : `${prefix}GET READY - TURNING`,
           rankText: `Rank #${computePlayerRank(players, localPlayer)}`,
         };
       }
@@ -276,6 +279,15 @@ export function createRedLightModule() {
                   localPlayer.y + PLAYER_SIZE - 2,
                   localPlayer.config.trail,
                   rng
+                );
+              }
+              if (localPlayer.moveDist - (localPlayer.lastDustDist || 0) >= 11) {
+                localPlayer.lastDustDist = localPlayer.moveDist;
+                ctxArena.particles?.spawnDustPuff?.(
+                  localPlayer.x + PLAYER_SIZE / 2,
+                  localPlayer.y + PLAYER_SIZE - 1,
+                  rng,
+                  ctxArena?.qualityMode === 'LOW' ? 1 : 2
                 );
               }
             } else {
@@ -384,6 +396,18 @@ export function createRedLightModule() {
           p.bobOffset = 0;
           p.facing = velocityToFacing(dx, dy, 'up');
 
+          if (
+            ctxArena?.qualityMode !== 'LOW' &&
+            rng() < 0.08
+          ) {
+            ctxArena.particles?.spawnDustPuff?.(
+              p.x + PLAYER_SIZE / 2,
+              p.y + PLAYER_SIZE - 1,
+              rng,
+              1
+            );
+          }
+
           if (p.y <= activeFinishY) {
             p.survived = true;
             p.velSpeed = 0;
@@ -423,12 +447,41 @@ export function createRedLightModule() {
       const { camLeft, camTop, viewWorldW, viewWorldH, zoom } = camera;
       const t = ctxArena?.tunables || getTunables();
       const startY = Math.min((t.worldSize ?? 2400) - 160, t.startLineY ?? 2060);
-      if (startY >= camTop - 40 && startY <= camTop + viewWorldH + 40) {
+      if (startY >= camTop - 50 && startY <= camTop + viewWorldH + 50) {
         const syLine = Math.round((startY + PLAYER_SIZE - camTop) * zoom);
-        ctx.fillStyle = '#00B86B';
-        ctx.fillRect(0, syLine, Math.round(viewWorldW * zoom), Math.max(2, Math.round(4 * zoom)));
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, syLine - 2, Math.round(viewWorldW * zoom), 2);
+        const lineW = Math.round(viewWorldW * zoom);
+        const lineH = Math.max(8, Math.round(14 * zoom));
+        const edgeH = Math.max(2, Math.round(3 * zoom));
+        const segW = Math.max(16, Math.round(36 * zoom));
+        const startOffset = ((camLeft % 72) + 72) % 72;
+        const offsetPx = Math.round(startOffset * zoom);
+
+        // Pressed dirt rim under chalk line
+        ctx.fillStyle = 'rgba(138, 96, 42, 0.45)';
+        ctx.fillRect(0, syLine - 2, lineW, lineH + 4);
+        // Outer white chalk borders
+        ctx.fillStyle = '#F8F4EA';
+        ctx.fillRect(0, syLine, lineW, edgeH);
+        ctx.fillRect(0, syLine + lineH - edgeH, lineW, edgeH);
+        // Alternating red and white painted chalk segments
+        const midY = syLine + edgeH;
+        const midH = Math.max(2, lineH - edgeH * 2);
+        for (let sx = -offsetPx; sx < lineW + segW; sx += segW) {
+          const worldSegIdx = Math.floor((sx + camLeft * zoom) / segW);
+          const isRed = (worldSegIdx & 1) === 0;
+          ctx.fillStyle = isRed ? '#E63946' : '#F8F4EA';
+          ctx.fillRect(sx, midY, segW, midH);
+          if (isRed) {
+            ctx.fillStyle = '#B32430';
+            ctx.fillRect(sx, midY + midH - Math.max(1, Math.round(zoom)), segW, Math.max(1, Math.round(zoom)));
+          }
+        }
+        // Subtle chalk dust pixels on edges
+        ctx.fillStyle = '#F8F4EA';
+        for (let sx = 8; sx < lineW; sx += Math.max(18, Math.round(28 * zoom))) {
+          ctx.fillRect(sx, syLine - 2, 3, 2);
+          ctx.fillRect(sx + 6, syLine + lineH, 3, 2);
+        }
       }
       const dollPositions = roundSpec?.doubleDoll
         ? [
@@ -438,12 +491,20 @@ export function createRedLightModule() {
         : [{ x: DOLL_X, y: DOLL_Y }];
 
       const renderDollPhase =
-        lightPhase === 'green' && scheduler?.isFakeTwitchActive?.()
-          ? 'transition'
-          : lightPhase;
+        lightPhase === 'red'
+          ? 'red'
+          : lightPhase === 'transition'
+          ? scheduler?.nextTarget === 'RED'
+            ? 'warning'
+            : 'green'
+          : scheduler?.isFakeTwitchActive?.()
+          ? 'warning'
+          : 'green';
       const dollSprite = getDollSprite(renderDollPhase);
       const dollDrawSize = Math.round(96 * zoom);
       const dollHalf = dollDrawSize >> 1;
+      const dollPx = dollDrawSize / 32;
+      const eyePulseAlpha = 0.25 + 0.45 * (Math.floor(elapsedSimTime * 5) % 2);
 
       for (let i = 0; i < dollPositions.length; i++) {
         const dp = dollPositions[i];
@@ -457,17 +518,51 @@ export function createRedLightModule() {
         }
         const sx = Math.round((dp.x - camLeft) * zoom);
         const sy = Math.round((dp.y - camTop) * zoom);
+        const drawLeft = sx - dollHalf;
+        const drawTop = sy - dollHalf;
+        // Ground shadow anchoring doll in front of tree trunk on the dirt
+        const shW = Math.round(dollDrawSize * 0.56);
+        ctx.fillStyle = 'rgba(58, 38, 18, 0.34)';
+        ctx.fillRect(
+          sx - (shW >> 1),
+          Math.round(drawTop + dollDrawSize - 6 * zoom),
+          shW,
+          Math.max(4, Math.round(8 * zoom))
+        );
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(dollSprite, sx - dollHalf, sy - dollHalf, dollDrawSize, dollDrawSize);
+        ctx.drawImage(dollSprite, drawLeft, drawTop, dollDrawSize, dollDrawSize);
 
-        // Glowing red scanner beam cone during RED light
+        // Glowing red scanner beam cone + pulsing #FF1E42 eyes during RED light
         if (lightPhase === 'red') {
           ctx.save();
-          ctx.fillStyle = 'rgba(255, 45, 122, 0.12)';
+          ctx.fillStyle = `rgba(255, 30, 66, ${eyePulseAlpha})`;
+          ctx.fillRect(
+            Math.round(drawLeft + 10 * dollPx),
+            Math.round(drawTop + 7 * dollPx),
+            Math.round(6 * dollPx),
+            Math.round(4 * dollPx)
+          );
+          ctx.fillRect(
+            Math.round(drawLeft + 16 * dollPx),
+            Math.round(drawTop + 7 * dollPx),
+            Math.round(6 * dollPx),
+            Math.round(4 * dollPx)
+          );
+          ctx.fillStyle = 'rgba(255, 30, 66, 0.14)';
           ctx.beginPath();
           ctx.moveTo(sx, sy - Math.round(8 * zoom));
           ctx.lineTo(sx - Math.round(140 * zoom), sy + Math.round(280 * zoom));
           ctx.lineTo(sx + Math.round(140 * zoom), sy + Math.round(280 * zoom));
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else if (lightPhase === 'transition' && scheduler?.nextTarget === 'RED') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 184, 0, 0.12)';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - Math.round(8 * zoom));
+          ctx.lineTo(sx - Math.round(110 * zoom), sy + Math.round(220 * zoom));
+          ctx.lineTo(sx + Math.round(110 * zoom), sy + Math.round(220 * zoom));
           ctx.closePath();
           ctx.fill();
           ctx.restore();

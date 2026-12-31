@@ -12,6 +12,8 @@
 
 import {
   CAMERA_LERP,
+  DOLL_X,
+  DOLL_Y,
   FINISH_Y,
   MAX_PARTICLES,
   MAX_PLAYERS,
@@ -22,10 +24,12 @@ import {
 } from '../config/constants.js';
 import {
   formatPlayerNumber,
+  getEliminationPuffSprite,
   getScaledFallSprite,
   getScaledIdleSprite,
   getScaledWalkSprite,
 } from '../engine/CharacterEngine.js';
+import { WatcherDollSprite } from '../components/PixelAssets.js';
 import {
   createClientSimulator,
   createInputBuffer,
@@ -52,6 +56,11 @@ import { createJoystick } from '../ui/Joystick.js';
 import { renderPixelIcon } from '../ui/PixelIcons.js';
 import { openShareCardModal } from '../ui/ShareCard.js';
 import { showToast } from '../ui/Toast.js';
+import {
+  COURTYARD_PALETTE,
+  createCourtyardAssets,
+  drawSandstoneWalls,
+} from '../ui/CourtyardRenderer.js';
 
 function computeArenaRenderScale(cssW, cssH) {
   const byH = Math.floor(Math.max(240, cssH) / 260);
@@ -303,6 +312,7 @@ export function ArenaScreen(container, nav, params = {}) {
       }
       activeModule = gameModule;
 
+      const isRedLight = roundSpec.gameId === 'red_light';
       const isRhythm = roundSpec.gameId === 'rhythm_sprint';
       const isTugOfWar = roundSpec.gameId === 'tug_of_war';
       const debugQuery =
@@ -310,7 +320,7 @@ export function ArenaScreen(container, nav, params = {}) {
         new URLSearchParams(window.location.search).get('debug') === '1';
 
       container.innerHTML = `
-        <div class="arena-screen" id="arenaRoot" data-testid="arena-root">
+        <div class="arena-screen${isRedLight ? ' arena-screen--courtyard' : ''}" id="arenaRoot" data-testid="arena-root">
           <canvas id="arenaCanvas" class="arena-canvas pixelated" data-testid="arena-canvas"></canvas>
           <div id="arenaGlow" class="arena-glow arena-glow--green" aria-hidden="true"></div>
           <div id="arenaFlash" class="arena-flash" aria-hidden="true"></div>
@@ -473,8 +483,18 @@ export function ArenaScreen(container, nav, params = {}) {
                         ? `<button type="button" class="px-btn px-btn--pink hud-btn-mini" id="btnSpeedHack" data-testid="speed-hack-btn">${renderPixelIcon('bolt', '#FFFFFF', 12)}<span>HACK</span></button>`
                         : ''
                     }
-                    <button type="button" class="px-btn hud-btn-mini" id="btnHoldStill" data-testid="hold-still-btn">
-                      HOLD STILL
+                    <button
+                      type="button"
+                      class="hold-arcade-btn"
+                      id="btnHoldStill"
+                      data-testid="hold-still-btn"
+                      aria-pressed="false"
+                    >
+                      <span class="hold-arcade-btn-main" id="holdStillMain">
+                        ${renderPixelIcon('lock', '#0B0E14', 16)}
+                        <span>HOLD STILL</span>
+                      </span>
+                      <span class="hold-arcade-btn-hint" id="holdStillHint">TAP / SPACE</span>
                     </button>
                   </div>
                 </div>
@@ -553,12 +573,23 @@ export function ArenaScreen(container, nav, params = {}) {
       const guardCir = createPinkGuardSpriteCanvas('circle');
       const guardSq = createPinkGuardSpriteCanvas('square');
       const guardSprites = [guardTri, guardCir, guardSq];
+      const courtyard = isRedLight ? createCourtyardAssets(worldW, finishY) : null;
       const minimapBuf = document.createElement('canvas');
       minimapBuf.width = MINIMAP_PX;
       minimapBuf.height = MINIMAP_PX;
       const mbctx = minimapBuf.getContext('2d', { alpha: false });
-      offscreenToDispose = [floorTile, finishStrip, guardTri, guardCir, guardSq, minimapBuf];
+      offscreenToDispose = [
+        floorTile,
+        finishStrip,
+        guardTri,
+        guardCir,
+        guardSq,
+        minimapBuf,
+        ...(courtyard ? courtyard.buffers : []),
+      ];
       let floorPattern = null;
+      let sandPattern = null;
+      let skyPattern = null;
 
       const glowEl = container.querySelector('#arenaGlow');
       const flashEl = container.querySelector('#arenaFlash');
@@ -650,6 +681,8 @@ export function ArenaScreen(container, nav, params = {}) {
       let joyX = 0;
       let joyY = 0;
       let holdStill = false;
+      let holdPointerPressed = false;
+      let syncHoldBtnUI = null;
       let pendingRhythmTap = null;
       let pendingPullTap = false;
       let speedHackUntil = 0;
@@ -736,10 +769,47 @@ export function ArenaScreen(container, nav, params = {}) {
         });
 
         const holdBtn = container.querySelector('#btnHoldStill');
+        const holdMainEl = container.querySelector('#holdStillMain');
+        const holdHintEl = container.querySelector('#holdStillHint');
+        const holdIconReady = renderPixelIcon('lock', '#0B0E14', 16);
+        const holdIconFrozen = renderPixelIcon('shield', '#FFFFFF', 16);
+        let prevHoldVisualKey = '';
+
+        syncHoldBtnUI = () => {
+          if (!holdBtn) return;
+          const visualKey = `${holdStill ? 1 : 0}:${holdPointerPressed ? 1 : 0}`;
+          if (visualKey === prevHoldVisualKey) return;
+          prevHoldVisualKey = visualKey;
+          holdBtn.classList.toggle('is-held', holdStill);
+          holdBtn.classList.toggle('is-pressed', holdPointerPressed);
+          holdBtn.setAttribute('aria-pressed', holdStill ? 'true' : 'false');
+          if (holdMainEl) {
+            holdMainEl.innerHTML = holdStill
+              ? `${holdIconFrozen}<span>FROZEN!</span>`
+              : `${holdIconReady}<span>HOLD STILL</span>`;
+          }
+          if (holdHintEl) {
+            holdHintEl.textContent = holdStill ? 'TAP TO MOVE' : 'TAP / SPACE';
+          }
+        };
+
+        holdBtn.addEventListener('pointerdown', () => {
+          holdPointerPressed = true;
+          syncHoldBtnUI();
+        });
+        const releaseHoldPointer = () => {
+          if (!holdPointerPressed) return;
+          holdPointerPressed = false;
+          syncHoldBtnUI();
+        };
+        holdBtn.addEventListener('pointerup', releaseHoldPointer);
+        holdBtn.addEventListener('pointerleave', releaseHoldPointer);
+        holdBtn.addEventListener('pointercancel', releaseHoldPointer);
+
         holdBtn.onclick = () => {
           holdStill = !holdStill;
-          holdBtn.classList.toggle('px-btn--gold', holdStill);
-          holdBtn.textContent = holdStill ? 'FROZEN' : 'HOLD STILL';
+          TelegramBridge.haptic(holdStill ? 'medium' : 'light');
+          syncHoldBtnUI();
         };
 
         const hackBtn = container.querySelector('#btnSpeedHack');
@@ -812,6 +882,8 @@ export function ArenaScreen(container, nav, params = {}) {
         if (e.code === 'Space') {
           e.preventDefault();
           holdStill = true;
+          holdPointerPressed = true;
+          syncHoldBtnUI?.();
           return;
         }
         if (isRhythm) {
@@ -826,7 +898,11 @@ export function ArenaScreen(container, nav, params = {}) {
           releaseTowPullPress('kbd');
           return;
         }
-        if (e.code === 'Space') holdStill = false;
+        if (e.code === 'Space') {
+          holdStill = false;
+          holdPointerPressed = false;
+          syncHoldBtnUI?.();
+        }
         keysDown.delete(e.code);
       };
 
@@ -916,28 +992,43 @@ export function ArenaScreen(container, nav, params = {}) {
 
       const redrawMinimapBuffer = (camLeft, camTop, viewW, viewH) => {
         if (!mbctx || !mctx) return;
-        mbctx.fillStyle = '#0B0E14';
-        mbctx.fillRect(0, 0, MINIMAP_PX, MINIMAP_PX);
-
         const scaleX = MINIMAP_PX / worldW;
         const scaleY = MINIMAP_PX / worldH;
 
-        mbctx.fillStyle = '#FFFFFF';
-        mbctx.fillRect(0, Math.round(finishY * scaleY), MINIMAP_PX, 2);
+        if (isRedLight) {
+          mbctx.fillStyle = COURTYARD_PALETTE.sandBase;
+          mbctx.fillRect(0, 0, MINIMAP_PX, MINIMAP_PX);
+          mbctx.fillStyle = COURTYARD_PALETTE.skyMid;
+          mbctx.fillRect(0, 0, MINIMAP_PX, Math.max(4, Math.round(finishY * scaleY)));
+          mbctx.fillStyle = COURTYARD_PALETTE.wallBase;
+          mbctx.fillRect(0, 0, 2, MINIMAP_PX);
+          mbctx.fillRect(MINIMAP_PX - 2, 0, 2, MINIMAP_PX);
+          mbctx.fillStyle = COURTYARD_PALETTE.chalkRed;
+          mbctx.fillRect(0, Math.round(finishY * scaleY), MINIMAP_PX, 2);
+          mbctx.fillStyle = COURTYARD_PALETTE.chalkWhite;
+          mbctx.fillRect(0, Math.round(finishY * scaleY) + 1, MINIMAP_PX, 1);
+        } else {
+          mbctx.fillStyle = '#0B0E14';
+          mbctx.fillRect(0, 0, MINIMAP_PX, MINIMAP_PX);
+          mbctx.fillStyle = '#FFFFFF';
+          mbctx.fillRect(0, Math.round(finishY * scaleY), MINIMAP_PX, 2);
+        }
 
         for (let i = 0; i < crowd.players.length; i++) {
           const p = crowd.players[i];
           if (p.isLocal) continue;
-          mbctx.fillStyle = p.alive ? '#00B86B' : '#7F1D1D';
+          mbctx.fillStyle = p.alive ? '#009E5B' : '#A61E2A';
           mbctx.fillRect((p.x * scaleX) | 0, (p.y * scaleY) | 0, 2, 2);
         }
 
         const lx = (crowd.localPlayer.x * scaleX) | 0;
         const ly = (crowd.localPlayer.y * scaleY) | 0;
+        mbctx.fillStyle = '#000000';
+        mbctx.fillRect(lx - 2, ly - 2, 5, 5);
         mbctx.fillStyle = '#FFFFFF';
         mbctx.fillRect(lx - 1, ly - 1, 3, 3);
 
-        mbctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        mbctx.strokeStyle = isRedLight ? 'rgba(11, 14, 20, 0.8)' : 'rgba(255, 255, 255, 0.55)';
         mbctx.lineWidth = 1;
         mbctx.strokeRect(
           (camLeft * scaleX) | 0,
@@ -1075,41 +1166,139 @@ export function ArenaScreen(container, nav, params = {}) {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.imageSmoothingEnabled = false;
 
-          if (!floorPattern) {
-            floorPattern = ctx.createPattern(floorTile, 'repeat');
-          }
-          ctx.save();
-          ctx.scale(zoom, zoom);
-          ctx.translate(-camLeft, -camTop);
-          ctx.fillStyle = floorPattern || '#0B0E14';
-          ctx.fillRect(camLeft, camTop, viewWorldW, viewWorldH);
+          if (isRedLight && courtyard) {
+            if (!sandPattern) {
+              sandPattern = ctx.createPattern(courtyard.sandTile, 'repeat');
+            }
+            if (!skyPattern) {
+              skyPattern = ctx.createPattern(courtyard.skyTile, 'repeat-x');
+            }
+            ctx.save();
+            ctx.scale(zoom, zoom);
+            ctx.translate(-camLeft, -camTop);
 
-          // △ ○ □ pixel floor motifs along arena lane (skipped in Tug of War pit)
-          if (!isTugOfWar) {
-            const motifNames = ['triangle', 'circle', 'square'];
-            for (let my = finishY + 260; my < worldH - 180; my += 360) {
-              if (my + 80 < camTop || my - 20 > camTop + viewWorldH) continue;
-              const mName = motifNames[((my / 360) | 0) % 3];
-              drawArenaMotif(ctx, mName, ((worldW >> 1) - 21) | 0, my, 6, '#1B2333');
+            // Sunlit golden-tan sandy dirt ground
+            ctx.fillStyle = sandPattern || COURTYARD_PALETTE.sandBase;
+            ctx.fillRect(camLeft, camTop, viewWorldW, viewWorldH);
+
+            // Subtle faint chalk lane dashes guiding runners north toward the doll
+            ctx.fillStyle = 'rgba(248, 244, 234, 0.28)';
+            const laneXs = [worldW * 0.28, worldW * 0.5, worldW * 0.72];
+            for (let li = 0; li < laneXs.length; li++) {
+              const lx = Math.round(laneXs[li]) - 2;
+              if (lx + 6 < camLeft || lx - 2 > camLeft + viewWorldW) continue;
+              const startDash = Math.max(finishY + 48, Math.floor(camTop / 96) * 96);
+              const endDash = Math.min(worldH - 120, camTop + viewWorldH + 96);
+              for (let dy = startDash; dy < endDash; dy += 96) {
+                ctx.fillRect(lx, dy, 4, 28);
+              }
             }
 
-            // Pre-rendered checkered finish line blit at tunables.finishY
-            if (camTop <= finishY + 30 && camTop + viewWorldH >= finishY - 30) {
-              ctx.drawImage(finishStrip, 0, finishY - 12);
+            // Iconic painted warehouse sky wall backdrop behind the finish line
+            if (camTop < courtyard.skyH + 4) {
+              if (camTop < 0) {
+                ctx.fillStyle = COURTYARD_PALETTE.skyTop;
+                ctx.fillRect(camLeft, camTop, viewWorldW, Math.ceil(-camTop) + 2);
+              }
+              ctx.fillStyle = skyPattern || COURTYARD_PALETTE.skyMid;
+              ctx.fillRect(0, 0, worldW, courtyard.skyH);
             }
-          }
 
-          // Chunky brick perimeter walls with 2px black border + corner pips
-          drawChunkyBrickWalls(ctx, worldW, worldH, camLeft, camTop, viewWorldW, viewWorldH);
+            // Thick white-and-red painted chalk finish line stretching across the courtyard
+            if (camTop <= finishY + 34 && camTop + viewWorldH >= finishY - 24) {
+              ctx.drawImage(courtyard.finishLine, 0, finishY - 14);
+            }
 
-          // Decorative Pink Guard pixel sprites along edges & near finish line
-          for (let gy = finishY - 60; gy < worldH - 120; gy += 420) {
-            if (gy + 48 < camTop || gy - 48 > camTop + viewWorldH) continue;
-            const gSpr = guardSprites[((gy / 420) | 0) % 3];
-            if (camLeft <= 64) ctx.drawImage(gSpr, 22, gy, 36, 36);
-            if (camLeft + viewWorldW >= worldW - 64) ctx.drawImage(gSpr, worldW - 58, gy, 36, 36);
+            // Tall sunlit sandstone/concrete perimeter walls framing top, left, right & bottom
+            drawSandstoneWalls(ctx, worldW, worldH, camLeft, camTop, viewWorldW, viewWorldH, courtyard.skyH);
+
+            // Giant gnarled pixel-art dead tree centered right behind the Watcher Doll
+            if (camTop < finishY + 120) {
+              const treeW = 232;
+              const treeH = 188;
+              const treeX = Math.round(DOLL_X - treeW / 2);
+              const treeY = Math.max(8, Math.round(finishY - treeH - 2));
+              ctx.drawImage(courtyard.deadTree, treeX, treeY, treeW, treeH);
+
+              // Flanking Pink-Jumpsuit Masked Guards holding rifles/motion scanners
+              const gW = 48;
+              const gH = 64;
+              const gY = Math.round(finishY - gH - 6);
+              const guardSpan = roundSpec?.doubleDoll ? 300 : 128;
+              // Soft ground shadows directly behind chalk finish line
+              ctx.fillStyle = 'rgba(58, 38, 18, 0.30)';
+              ctx.fillRect(DOLL_X - guardSpan - 18, finishY - 14, 36, 8);
+              ctx.fillRect(DOLL_X + guardSpan - 18, finishY - 14, 36, 8);
+              // Left guard (triangle mask, rifle aimed right/center)
+              ctx.drawImage(
+                courtyard.guardTriLeft,
+                Math.round(DOLL_X - guardSpan - gW / 2),
+                gY,
+                gW,
+                gH
+              );
+              // Right guard (triangle mask, rifle aimed left/center)
+              ctx.drawImage(
+                courtyard.guardTriRight,
+                Math.round(DOLL_X + guardSpan - gW / 2),
+                gY,
+                gW,
+                gH
+              );
+            }
+
+            // Side-wall Pink Masked Guards standing watch along the sandstone perimeter
+            for (let gy = finishY + 140; gy < worldH - 120; gy += 380) {
+              if (gy + 68 < camTop || gy - 20 > camTop + viewWorldH) continue;
+              if (camLeft <= 120) {
+                ctx.fillStyle = 'rgba(58, 38, 18, 0.25)';
+                ctx.fillRect(42, gy + 50, 28, 6);
+                ctx.drawImage(courtyard.guardSqLeft, 36, gy, 39, 52);
+              }
+              if (camLeft + viewWorldW >= worldW - 120) {
+                ctx.fillStyle = 'rgba(58, 38, 18, 0.25)';
+                ctx.fillRect(worldW - 70, gy + 50, 28, 6);
+                ctx.drawImage(courtyard.guardCirRight, worldW - 75, gy, 39, 52);
+              }
+            }
+            ctx.restore();
+          } else {
+            if (!floorPattern) {
+              floorPattern = ctx.createPattern(floorTile, 'repeat');
+            }
+            ctx.save();
+            ctx.scale(zoom, zoom);
+            ctx.translate(-camLeft, -camTop);
+            ctx.fillStyle = floorPattern || '#0B0E14';
+            ctx.fillRect(camLeft, camTop, viewWorldW, viewWorldH);
+
+            // △ ○ □ pixel floor motifs along arena lane (skipped in Tug of War pit)
+            if (!isTugOfWar) {
+              const motifNames = ['triangle', 'circle', 'square'];
+              for (let my = finishY + 260; my < worldH - 180; my += 360) {
+                if (my + 80 < camTop || my - 20 > camTop + viewWorldH) continue;
+                const mName = motifNames[((my / 360) | 0) % 3];
+                drawArenaMotif(ctx, mName, ((worldW >> 1) - 21) | 0, my, 6, '#1B2333');
+              }
+
+              // Pre-rendered checkered finish line blit at tunables.finishY
+              if (camTop <= finishY + 30 && camTop + viewWorldH >= finishY - 30) {
+                ctx.drawImage(finishStrip, 0, finishY - 12);
+              }
+            }
+
+            // Chunky brick perimeter walls with 2px black border + corner pips
+            drawChunkyBrickWalls(ctx, worldW, worldH, camLeft, camTop, viewWorldW, viewWorldH);
+
+            // Decorative Pink Guard pixel sprites along edges & near finish line
+            for (let gy = finishY - 60; gy < worldH - 120; gy += 420) {
+              if (gy + 48 < camTop || gy - 48 > camTop + viewWorldH) continue;
+              const gSpr = guardSprites[((gy / 420) | 0) % 3];
+              if (camLeft <= 64) ctx.drawImage(gSpr, 22, gy, 36, 36);
+              if (camLeft + viewWorldW >= worldW - 64) ctx.drawImage(gSpr, worldW - 58, gy, 36, 36);
+            }
+            ctx.restore();
           }
-          ctx.restore();
 
           gameModule.render(ctx, {
             camLeft,
@@ -1187,6 +1376,13 @@ export function ArenaScreen(container, nav, params = {}) {
                 const fallSpr = getScaledFallSprite(p.config, p.facing, stage, drawSize);
                 ctx.globalAlpha = fade;
                 ctx.drawImage(fallSpr, sx, sy);
+                if (age < 0.48) {
+                  const puffStage = age < 0.16 ? 0 : age < 0.32 ? 1 : 2;
+                  const puffSpr = getEliminationPuffSprite(puffStage, drawSize, p.config.bodyColor);
+                  if (puffSpr) {
+                    ctx.drawImage(puffSpr, sx, sy - Math.round(drawSize * 0.14));
+                  }
+                }
                 ctx.globalAlpha = 1;
               }
               continue;
@@ -1252,7 +1448,23 @@ export function ArenaScreen(container, nav, params = {}) {
           const banner = gameModule.getBannerState();
           if (banner.text !== prevBannerText) {
             prevBannerText = banner.text;
-            bannerEl.textContent = banner.text;
+            const isRedLightRound = roundSpec.gameId === 'red_light';
+            const bIcon = isRedLightRound
+              ? WatcherDollSprite({
+                  state:
+                    banner.phase === 'red'
+                      ? 'red'
+                      : banner.phase === 'transition'
+                      ? 'warning'
+                      : 'green',
+                  size: 24,
+                })
+              : banner.phase === 'red'
+              ? renderPixelIcon('lock', '#FFFFFF', 14)
+              : banner.phase === 'transition'
+              ? renderPixelIcon('warning', '#0B0E14', 14)
+              : renderPixelIcon('play', '#FFFFFF', 14);
+            bannerEl.innerHTML = `${bIcon}<span>${banner.text}</span>`;
           }
           const bannerCls = `hud-banner ${
             banner.phase === 'red'

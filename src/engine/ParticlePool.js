@@ -95,6 +95,26 @@ export function createParticlePool(capacity = MAX_PARTICLES) {
       pt.size = 3;
     },
 
+    spawnDustPuff(x, y, rng = Math.random, count = 2) {
+      const limit = Math.max(1, activeLimit);
+      const dustPalette = ['#ECC78C', '#DFB473', '#F3E2C1', '#C79856'];
+      for (let i = 0; i < count; i++) {
+        const pt = pool[cursor];
+        cursor = (cursor + 1) % limit;
+        if (!pt.active) activeCount += 1;
+        pt.active = true;
+        pt.x = x + (rng() - 0.5) * 12;
+        pt.y = y + (rng() - 0.5) * 3;
+        pt.vx = (rng() - 0.5) * 26;
+        pt.vy = -8 - rng() * 16;
+        const life = 0.24 + rng() * 0.14;
+        pt.life = life;
+        pt.maxLife = life;
+        pt.color = dustPalette[Math.floor(rng() * dustPalette.length)];
+        pt.size = rng() > 0.45 ? 4 : 3;
+      }
+    },
+
     update(dt) {
       let alive = 0;
       for (let i = 0; i < activeLimit; i++) {

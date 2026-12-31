@@ -47,11 +47,8 @@ export function createScreenManager(rootEl) {
       }
 
       const container = document.createElement('section');
-      container.className = id === 'arena' ? 'screen-view' : 'screen-view';
-      if (id === 'arena') {
-        container.style.padding = '0';
-        container.style.overflow = 'hidden';
-      }
+      const isFullBleed = id === 'home' || id === 'arena' || id === 'lobby' || id === 'tournamentLobby';
+      container.className = isFullBleed ? 'screen-view screen-view--fullbleed' : 'screen-view';
       container.dataset.screen = id;
       rootEl.appendChild(container);
 
