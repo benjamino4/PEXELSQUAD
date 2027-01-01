@@ -8,29 +8,22 @@
 import { ensureServerBridge } from './engine/ClientSimulator.js';
 import './engine/CharacterEngine.js';
 import { GameRegistry } from './games/GameRegistry.js';
+import { createDalgonaModule } from './games/DalgonaModule.js';
+import { createFinalSquidArenaModule } from './games/FinalSquidArenaModule.js';
+import { createGlassBridgeModule } from './games/GlassBridgeModule.js';
+import { createLightsOutModule } from './games/LightsOutModule.js';
 import { createRedLightModule } from './games/RedLightModule.js';
 import { createRhythmSprintModule } from './games/RhythmSprintModule.js';
 import { createTugOfWarModule } from './games/TugOfWarModule.js';
-import { AdminScreen } from './screens/AdminScreen.js';
 import { ArenaScreen } from './screens/ArenaScreen.js';
-import { CreateTournamentScreen } from './screens/CreateTournamentScreen.js';
-import { CustomizeScreen } from './screens/CustomizeScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
-import { InventoryScreen } from './screens/InventoryScreen.js';
-import { LeaderboardScreen } from './screens/LeaderboardScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
-import { NumberAuctionScreen } from './screens/NumberAuctionScreen.js';
-import { ProfileScreen } from './screens/ProfileScreen.js';
 import { ResultScreen } from './screens/ResultScreen.js';
 import { createScreenManager } from './screens/ScreenManager.js';
-import { ShopScreen } from './screens/ShopScreen.js';
-import { TournamentHubScreen } from './screens/TournamentHubScreen.js';
-import { TournamentLobbyScreen } from './screens/TournamentLobbyScreen.js';
-import { TournamentResultScreen } from './screens/TournamentResultScreen.js';
-import { WalletScreen } from './screens/WalletScreen.js';
 import { Economy } from './state/Economy.js';
 import { GameState } from './state/GameState.js';
 import { Inventory } from './state/Inventory.js';
+import { PerfConfig } from './state/PerfConfig.js';
 import { TelegramBridge } from './telegram/TelegramBridge.js';
 import { parseTournamentDeepLink } from './tournament/TournamentCode.js';
 import { TournamentManager } from './tournament/TournamentManager.js';
@@ -43,7 +36,8 @@ function bootstrap() {
   const tgInfo = TelegramBridge.init();
   GameState.setPlayerIdentity(tgInfo.playerName, tgInfo.user?.id || null);
 
-  // 1b. Apply subtle CRT scanline overlay preference
+  // 1b. Initialize performance profile & apply CRT scanline overlay preference
+  PerfConfig.init();
   try {
     const appEl = document.getElementById('app');
     if (appEl) {
@@ -62,30 +56,41 @@ function bootstrap() {
 
   // 3. Register playable mini-games into GameRegistry
   GameRegistry.register('red_light', createRedLightModule());
+  GameRegistry.register('dalgona', createDalgonaModule());
+  GameRegistry.register('glass_bridge', createGlassBridgeModule());
+  GameRegistry.register('lights_out', createLightsOutModule());
+  GameRegistry.register('squid_arena', createFinalSquidArenaModule());
   GameRegistry.register('rhythm_sprint', createRhythmSprintModule());
   GameRegistry.register('tug_of_war', createTugOfWarModule());
 
-  // 4. Mount ScreenManager & register all 12 screens
+  // 4. Mount ScreenManager: core play screens stay eager; secondary screens lazy-load
   const screenRoot = document.getElementById('screen-root');
   if (!screenRoot) return;
 
   const nav = createScreenManager(screenRoot);
   nav.register('home', HomeScreen);
-  nav.register('customize', CustomizeScreen);
   nav.register('lobby', LobbyScreen);
   nav.register('arena', ArenaScreen);
   nav.register('result', ResultScreen);
-  nav.register('leaderboard', LeaderboardScreen);
-  nav.register('profile', ProfileScreen);
-  nav.register('shop', ShopScreen);
-  nav.register('inventory', InventoryScreen);
-  nav.register('tournaments', TournamentHubScreen);
-  nav.register('tournament-create', CreateTournamentScreen);
-  nav.register('tournament-lobby', TournamentLobbyScreen);
-  nav.register('tournament-result', TournamentResultScreen);
-  nav.register('auctions', NumberAuctionScreen);
-  nav.register('wallet', WalletScreen);
-  nav.register('admin', AdminScreen);
+
+  nav.registerLazy('customize', () => import('./screens/CustomizeScreen.js').then((m) => m.CustomizeScreen));
+  nav.registerLazy('leaderboard', () => import('./screens/LeaderboardScreen.js').then((m) => m.LeaderboardScreen));
+  nav.registerLazy('profile', () => import('./screens/ProfileScreen.js').then((m) => m.ProfileScreen));
+  nav.registerLazy('shop', () => import('./screens/ShopScreen.js').then((m) => m.ShopScreen));
+  nav.registerLazy('inventory', () => import('./screens/InventoryScreen.js').then((m) => m.InventoryScreen));
+  nav.registerLazy('tournaments', () => import('./screens/TournamentHubScreen.js').then((m) => m.TournamentHubScreen));
+  nav.registerLazy('tournament-create', () =>
+    import('./screens/CreateTournamentScreen.js').then((m) => m.CreateTournamentScreen)
+  );
+  nav.registerLazy('tournament-lobby', () =>
+    import('./screens/TournamentLobbyScreen.js').then((m) => m.TournamentLobbyScreen)
+  );
+  nav.registerLazy('tournament-result', () =>
+    import('./screens/TournamentResultScreen.js').then((m) => m.TournamentResultScreen)
+  );
+  nav.registerLazy('auctions', () => import('./screens/NumberAuctionScreen.js').then((m) => m.NumberAuctionScreen));
+  nav.registerLazy('wallet', () => import('./screens/WalletScreen.js').then((m) => m.WalletScreen));
+  nav.registerLazy('admin', () => import('./screens/AdminScreen.js').then((m) => m.AdminScreen));
 
   // 5. Handle Telegram / URL startapp=tourney_<id> deep-linking
   const tgStartParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
@@ -138,6 +143,63 @@ function bootstrap() {
         name: 'Tug of War',
         subtitle: 'MEDIUM 100–300 · Team Clash',
         durationSec: 95,
+      },
+    });
+    return;
+  }
+  if (qs.get('game') === 'dalgona') {
+    nav.go('arena', {
+      roundSpec: {
+        round: 2,
+        totalRounds: 3,
+        gameId: 'dalgona',
+        name: 'Dalgona Honeycomb',
+        subtitle: 'Round 2 · Sweat & Tremor',
+        durationSec: 45,
+        practice: qs.get('practice') === '1',
+      },
+    });
+    return;
+  }
+  if (qs.get('game') === 'glass_bridge') {
+    nav.go('arena', {
+      roundSpec: {
+        round: 3,
+        totalRounds: 4,
+        gameId: 'glass_bridge',
+        name: 'Glass Stepping Stones',
+        subtitle: 'Round 3 · Carnival of Shadows',
+        durationSec: 55,
+        practice: qs.get('practice') === '1',
+      },
+    });
+    return;
+  }
+  if (qs.get('game') === 'lights_out') {
+    nav.go('arena', {
+      roundSpec: {
+        round: 3,
+        totalRounds: 5,
+        gameId: 'lights_out',
+        name: 'Lights Out: Midnight Dormitory',
+        subtitle: 'Round 3 · 5-Min Midnight Decrees',
+        durationSec: qs.get('practice') === '1' ? 90 : 300,
+        practice: qs.get('practice') === '1',
+      },
+    });
+    return;
+  }
+  if (qs.get('game') === 'squid_arena') {
+    nav.go('arena', {
+      roundSpec: {
+        round: 5,
+        totalRounds: 5,
+        gameId: 'squid_arena',
+        name: 'The Royal Betrayal: Apex Court',
+        subtitle: 'Final Round · Asymmetric Physics Finale',
+        durationSec: 75,
+        isFinal: true,
+        practice: qs.get('practice') === '1',
       },
     });
     return;

@@ -43,6 +43,7 @@ import {
 } from '../engine/CrowdSim.js';
 import { createSpatialGrid } from '../engine/SpatialGrid.js';
 import { getEmoteById } from '../data/emotes.js';
+import { PerfConfig } from '../state/PerfConfig.js';
 import { createEmotePlayer, drawEmoteOnCharacter } from '../engine/EmotePlayer.js';
 import { createParticlePool } from '../engine/ParticlePool.js';
 import { GameRegistry } from '../games/GameRegistry.js';
@@ -315,12 +316,18 @@ export function ArenaScreen(container, nav, params = {}) {
       const isRedLight = roundSpec.gameId === 'red_light';
       const isRhythm = roundSpec.gameId === 'rhythm_sprint';
       const isTugOfWar = roundSpec.gameId === 'tug_of_war';
+      const isDalgona = roundSpec.gameId === 'dalgona';
+      const isGlassBridge = roundSpec.gameId === 'glass_bridge';
+      const isLightsOut = roundSpec.gameId === 'lights_out';
+      const isSquidArena = roundSpec.gameId === 'squid_arena';
+      const isScreenSpace = Boolean(gameModule.isScreenSpace) || isDalgona || isGlassBridge || isLightsOut || isSquidArena;
+      const isPractice = Boolean(roundSpec.practice);
       const debugQuery =
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('debug') === '1';
 
       container.innerHTML = `
-        <div class="arena-screen${isRedLight ? ' arena-screen--courtyard' : ''}" id="arenaRoot" data-testid="arena-root">
+        <div class="arena-screen${isRedLight ? ' arena-screen--courtyard' : ''}${isScreenSpace ? ' arena-screen--dark' : ''}" id="arenaRoot" data-testid="arena-root">
           <canvas id="arenaCanvas" class="arena-canvas pixelated" data-testid="arena-canvas"></canvas>
           <div id="arenaGlow" class="arena-glow arena-glow--green" aria-hidden="true"></div>
           <div id="arenaFlash" class="arena-flash" aria-hidden="true"></div>
@@ -328,7 +335,42 @@ export function ArenaScreen(container, nav, params = {}) {
           <div class="arena-hud">
             <div>
               ${
-                isTugOfWar
+                isSquidArena
+                  ? `
+              <div class="vs-hud-top" data-testid="vs-hud-top">
+                <div class="vs-fighter vs-fighter--left">
+                  <div class="vs-name-row">
+                    <span class="vs-num">#${formatPlayerNumber(GameState.character.number)}</span>
+                    <span class="vs-role-badge is-atk" id="vsLocalRole">ATK</span>
+                  </div>
+                  <div class="vs-hp-bar">
+                    <div class="vs-hp-fill vs-hp-fill--local" id="vsLocalHp" style="width:100%;"></div>
+                  </div>
+                  <div class="vs-stam-bar">
+                    <div class="vs-stam-fill" id="vsLocalStam" style="width:100%;"></div>
+                  </div>
+                </div>
+
+                <div class="vs-center-box">
+                  <span class="vs-strikes-label" id="vsStrikesVal">0/3 OUT</span>
+                  <span class="vs-timer" id="hudTimerVal">01:15</span>
+                </div>
+
+                <div class="vs-fighter vs-fighter--right">
+                  <div class="vs-name-row vs-name-row--right">
+                    <span class="vs-role-badge is-def" id="vsRivalRole">DEF</span>
+                    <span class="vs-num">#218</span>
+                  </div>
+                  <div class="vs-hp-bar vs-hp-bar--right">
+                    <div class="vs-hp-fill vs-hp-fill--rival" id="vsRivalHp" style="width:100%;"></div>
+                  </div>
+                  <div class="vs-stam-bar vs-stam-bar--right">
+                    <div class="vs-stam-fill" id="vsRivalStam" style="width:100%;"></div>
+                  </div>
+                </div>
+              </div>
+              `
+                  : isTugOfWar
                   ? `
               <div class="tow-hud-top" data-testid="tow-hud-top">
                 <div class="tow-scoreboard">
@@ -364,21 +406,24 @@ export function ArenaScreen(container, nav, params = {}) {
                     ALIVE: <span id="hudAliveVal" style="color:var(--accent-green);">500</span>
                   </div>
                   <div class="hud-box" id="hudDistVal" style="font-size:10px;color:var(--text-muted);">
-                    FINISH 148M
+                    ${isDalgona ? 'CUT 0%' : isGlassBridge ? 'STEP 0/12' : isLightsOut ? 'NOISE 0%' : 'FINISH 148M'}
                   </div>
                 </div>
 
                 <div class="hud-center">
                   <div class="hud-timer">
                     <span id="hudTimerDot" class="hud-timer-pip"></span>
-                    <span id="hudTimerVal">00:${String(roundSpec.durationSec).padStart(2, '0')}</span>
+                    <span id="hudTimerVal">${String(Math.floor(Math.max(0, roundSpec.durationSec) / 60)).padStart(2, '0')}:${String(Math.max(0, roundSpec.durationSec) % 60).padStart(2, '0')}</span>
                   </div>
                   <div class="hud-round" data-testid="hud-round">
-                    R${roundSpec.round}/${totalRoundsLabel} · ${roundSpec.gameId === 'red_light' ? 'RED LIGHT' : 'RHYTHM'}
+                    ${isPractice ? 'PRACTICE · ' : `R${roundSpec.round}/${totalRoundsLabel} · `}${isDalgona ? 'DALGONA' : isGlassBridge ? 'GLASS BRIDGE' : isLightsOut ? 'LIGHTS OUT' : isRedLight ? 'RED LIGHT' : 'RHYTHM'}
                   </div>
                 </div>
 
-                <div class="hud-minimap-frame">
+                ${
+                  isScreenSpace
+                    ? `<button type="button" class="px-btn hud-exit-mini" id="btnScreenExit" data-testid="arena-exit-btn">${renderPixelIcon('home', '#FFFFFF', 12)}<span>EXIT</span></button>`
+                    : `<div class="hud-minimap-frame">
                   <canvas
                     id="minimapCanvas"
                     width="${MINIMAP_PX}"
@@ -387,15 +432,39 @@ export function ArenaScreen(container, nav, params = {}) {
                     data-testid="arena-minimap"
                     aria-label="Arena Minimap"
                   ></canvas>
-                </div>
+                </div>`
+                }
               </div>
               `
               }
 
               <div class="hud-banner-wrap">
                 <div class="hud-banner" id="hudBanner" data-testid="hud-banner">
-                  ${isTugOfWar ? 'TAP PULL ON GREEN/GOLD!' : isRhythm ? 'WATCH THE BEAT' : 'GREEN LIGHT - RUN!'}
+                  ${
+                    isTugOfWar
+                      ? 'TAP PULL ON GREEN/GOLD!'
+                      : isDalgona
+                      ? 'PICK SHAPE · 5S'
+                      : isGlassBridge
+                      ? 'PICK FIRST GLASS PANEL'
+                      : isLightsOut
+                      ? 'POWER CUT! HIDE!'
+                      : isSquidArena
+                      ? 'FINAL SHOWDOWN!'
+                      : isRhythm
+                      ? 'WATCH THE BEAT'
+                      : 'GREEN LIGHT - RUN!'
+                  }
                 </div>
+                ${
+                  isLightsOut
+                    ? `<div class="lights-decree-banner" id="lightsDecreeBanner" hidden>
+                         <span class="lights-decree-title" id="lightsDecreeTitle">MIDNIGHT DECREE</span>
+                         <span class="lights-decree-sub" id="lightsDecreeSub">TRUST NO SHADOW</span>
+                       </div>
+                       <div class="lights-gap-pill" id="lightsGapPill" hidden>NEXT SHADOWS IN: 4S</div>`
+                    : ''
+                }
               </div>
             </div>
 
@@ -433,6 +502,130 @@ export function ArenaScreen(container, nav, params = {}) {
                            <button type="button" class="px-btn px-btn--gold hud-btn-mini" id="btnFinishSpectate" data-testid="finish-spectate-btn">END</button>`
                         : ''
                     }
+                  </div>
+                </div>
+              `
+                  : isDalgona
+                  ? `
+                <div class="dalgona-hud-bottom" data-testid="dalgona-hud">
+                  <div class="dalgona-feed" id="dalgonaFeed" aria-live="polite"></div>
+                  <div class="dalgona-meters">
+                    <div class="dalgona-meter-row">
+                      <span class="dalgona-meter-label" id="dalgonaHeatLabel">HEAT</span>
+                      <div class="dalgona-meter-bar">
+                        <div class="dalgona-meter-fill dalgona-meter-fill--heat" id="dalgonaHeatFill" style="width:0%;"></div>
+                      </div>
+                      <span class="dalgona-meter-val" id="dalgonaHeatVal">0%</span>
+                    </div>
+                    <div class="dalgona-meter-row">
+                      <span class="dalgona-meter-label">CRACK</span>
+                      <div class="dalgona-meter-bar">
+                        <div class="dalgona-meter-fill dalgona-meter-fill--crack" id="dalgonaCrackFill" style="width:0%;"></div>
+                      </div>
+                      <span class="dalgona-meter-val" id="dalgonaCrackVal">0%</span>
+                    </div>
+                    <div class="dalgona-meter-row">
+                      <span class="dalgona-meter-label">CUT</span>
+                      <div class="dalgona-meter-bar">
+                        <div class="dalgona-meter-fill dalgona-meter-fill--prog" id="dalgonaProgFill" style="width:0%;"></div>
+                      </div>
+                      <span class="dalgona-meter-val" id="dalgonaProgVal">0%</span>
+                    </div>
+                  </div>
+                  <div class="dalgona-hint">HOLD &amp; TRACE SLOWLY · RELEASE TO COOL NEEDLE</div>
+                </div>
+              `
+                  : isGlassBridge
+                  ? `
+                <div class="glass-hud-bottom" data-testid="glass-hud">
+                  <div class="glass-feed" id="glassFeed" aria-live="polite"></div>
+                  <div class="glass-controls" data-testid="glass-controls">
+                    <button type="button" class="glass-jump-btn glass-jump-btn--left" id="btnGlassLeft" data-testid="glass-left-btn">
+                      <span class="glass-jump-main">
+                        ${renderPixelIcon('arrowLeft', '#FFFFFF', 20)}
+                        <span>LEFT</span>
+                      </span>
+                      <span class="glass-jump-hint">TAP TILE / A</span>
+                    </button>
+                    <button type="button" class="glass-jump-btn glass-jump-btn--right" id="btnGlassRight" data-testid="glass-right-btn">
+                      <span class="glass-jump-main">
+                        <span>RIGHT</span>
+                        ${renderPixelIcon('arrowRight', '#0B0E14', 20)}
+                      </span>
+                      <span class="glass-jump-hint">TAP TILE / D</span>
+                    </button>
+                  </div>
+                  ${isPractice ? `<div class="glass-practice-badge">PRACTICE MODE · FALLING COSTS -8S &amp; RESETS STEP</div>` : ''}
+                </div>
+              `
+                  : isLightsOut
+                  ? `
+                <div class="lights-hud-bottom" data-testid="lights-hud">
+                  <div class="lights-kill-feed" id="lightsFeed" aria-live="polite"></div>
+                  <div class="lights-meter-card">
+                    <span class="lights-stealth-badge" id="lightsStealthBadge">QUIET</span>
+                    <div class="lights-bars-stack">
+                      <div class="lights-bar-row">
+                        <span class="lights-bar-label">NOISE</span>
+                        <div class="dalgona-meter-bar">
+                          <div class="dalgona-meter-fill lights-noise-fill" id="lightsNoiseFill" style="width:0%;"></div>
+                        </div>
+                        <span class="dalgona-meter-val" id="lightsNoiseVal">0%</span>
+                      </div>
+                      <div class="lights-bar-row">
+                        <span class="lights-bar-label">PANIC</span>
+                        <div class="dalgona-meter-bar">
+                          <div class="dalgona-meter-fill lights-panic-fill" id="lightsPanicFill" style="width:0%;"></div>
+                        </div>
+                        <span class="dalgona-meter-val" id="lightsPanicVal">0%</span>
+                      </div>
+                      <div class="lights-bar-row">
+                        <span class="lights-bar-label">STAM</span>
+                        <div class="dalgona-meter-bar">
+                          <div class="dalgona-meter-fill lights-stam-fill" id="lightsStamFill" style="width:100%;"></div>
+                        </div>
+                        <span class="dalgona-meter-val" id="lightsStamVal">100%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="hud-controls-row lights-controls-row">
+                    <div class="joystick-pad" id="joyPadLights" data-testid="lights-joystick" role="application" aria-label="Stealth movement joystick">
+                      <div class="joystick-ring"></div>
+                      <div class="joystick-knob" id="joyKnobLights"></div>
+                    </div>
+                    <button
+                      type="button"
+                      class="hold-arcade-btn lights-sprint-btn"
+                      id="btnLightsSprint"
+                      data-testid="lights-sprint-btn"
+                      aria-pressed="false"
+                    >
+                      <span class="hold-arcade-btn-main">
+                        ${renderPixelIcon('bolt', '#FFFFFF', 16)}
+                        <span>SPRINT</span>
+                      </span>
+                      <span class="hold-arcade-btn-hint">HOLD / SHIFT</span>
+                    </button>
+                  </div>
+                  ${isPractice ? `<div class="glass-practice-badge">PRACTICE MODE · CAUGHT COSTS -8S &amp; WARPS TO BUNK</div>` : ''}
+                </div>
+              `
+                  : isSquidArena
+                  ? `
+                <div class="vs-hud-bottom" data-testid="vs-controls">
+                  <div class="joystick-pad" id="joyPadArena" data-testid="arena-joystick" role="application" aria-label="Movement joystick">
+                    <div class="joystick-ring"></div>
+                    <div class="joystick-knob" id="joyKnobArena"></div>
+                  </div>
+                  <div class="vs-action-pad">
+                    <button type="button" class="vs-act-btn vs-act-btn--guard" id="btnArenaGuard" data-testid="arena-guard-btn">
+                      <span>BRACE</span>
+                      <small>SHIFT / K</small>
+                    </button>
+                    <button type="button" class="vs-act-btn vs-act-btn--strike" id="btnArenaStrike" data-testid="arena-strike-btn">
+                      <span>LUNGE</span>
+                      <small>SPACE / J</small>
+                    </button>
                   </div>
                 </div>
               `
@@ -506,7 +699,79 @@ export function ArenaScreen(container, nav, params = {}) {
             </div>
           </div>
 
-          <div class="preround-overlay" id="preroundOverlay" data-testid="preround-overlay">
+          ${
+            isDalgona
+              ? `
+          <div class="dalgona-select-overlay" id="dalgonaSelectOverlay" data-testid="dalgona-shape-select">
+            <div class="dalgona-select-card">
+              <div class="dalgona-select-head">
+                <span>PICK A MYSTERY TIN</span>
+                <span class="dalgona-select-timer" id="dalgonaSelectTimer" data-testid="dalgona-select-timer">5.0S</span>
+              </div>
+              <div class="dalgona-shape-grid dalgona-tin-grid">
+                <button type="button" class="dalgona-tin-btn" data-tin="0" data-testid="dalgona-tin-0">
+                  <span class="dalgona-tin-lid">
+                    <span class="dalgona-tin-q">?</span>
+                  </span>
+                  <span class="dalgona-tin-label">TIN A</span>
+                </button>
+                <button type="button" class="dalgona-tin-btn" data-tin="1" data-testid="dalgona-tin-1">
+                  <span class="dalgona-tin-lid">
+                    <span class="dalgona-tin-q">?</span>
+                  </span>
+                  <span class="dalgona-tin-label">TIN B</span>
+                </button>
+                <button type="button" class="dalgona-tin-btn" data-tin="2" data-testid="dalgona-tin-2">
+                  <span class="dalgona-tin-lid">
+                    <span class="dalgona-tin-q">?</span>
+                  </span>
+                  <span class="dalgona-tin-label">TIN C</span>
+                </button>
+                <button type="button" class="dalgona-tin-btn" data-tin="3" data-testid="dalgona-tin-3">
+                  <span class="dalgona-tin-lid">
+                    <span class="dalgona-tin-q">?</span>
+                  </span>
+                  <span class="dalgona-tin-label">TIN D</span>
+                </button>
+              </div>
+              <div class="dalgona-select-sub">SHAPES SEALED INSIDE · HARDER = BONUS $CLICK!</div>
+            </div>
+          </div>
+          `
+              : ''
+          }
+
+          ${
+            isSquidArena
+              ? `
+          <div class="gambit-overlay" id="gambitOverlay" data-testid="gambit-overlay" hidden>
+            <div class="gambit-panel">
+              <div class="gambit-head" id="gambitHead">SECRET GAMBIT · 10S</div>
+              <div class="gambit-grid">
+                <button type="button" class="gambit-card gambit-card--red" data-gambit="vips_dagger">
+                  <span class="gambit-card-title">VIP'S DAGGER</span>
+                  <span class="gambit-card-stat">+30% ACCEL · +40% LUNGE</span>
+                  <span class="gambit-card-risk">-25% MASS · 2X STRIKE</span>
+                </button>
+                <button type="button" class="gambit-card gambit-card--cyan" data-gambit="iron_resolve">
+                  <span class="gambit-card-title">IRON RESOLVE</span>
+                  <span class="gambit-card-stat">+50% MASS · +35% GRIP</span>
+                  <span class="gambit-card-risk">-15% TOP SPEED</span>
+                </button>
+                <button type="button" class="gambit-card gambit-card--gold" data-gambit="shadow_feint">
+                  <span class="gambit-card-title">SHADOW FEINT</span>
+                  <span class="gambit-card-stat">INVERT 1ST HIT IMPULSE</span>
+                  <span class="gambit-card-risk">REDIRECTS BEHIND YOU</span>
+                </button>
+              </div>
+              <div class="gambit-foot" id="gambitFoot">LOCK 1 CARD · TAP OR PRESS 1 / 2 / 3</div>
+            </div>
+          </div>
+          `
+              : ''
+          }
+
+          <div class="preround-overlay" id="preroundOverlay" data-testid="preround-overlay"${isDalgona || isLightsOut || isSquidArena ? ' hidden' : ''}>
             <div class="preround-card">
               <div class="preround-label" id="preroundLabel">GET READY!</div>
               <div class="preround-num" id="preroundNum" data-testid="preround-num">10</div>
@@ -606,6 +871,50 @@ export function ArenaScreen(container, nav, params = {}) {
       const btnLeftEl = container.querySelector('#btnRhythmLeft');
       const btnRightEl = container.querySelector('#btnRhythmRight');
 
+      const dalgonaSelectOverlayEl = container.querySelector('#dalgonaSelectOverlay');
+      const dalgonaSelectTimerEl = container.querySelector('#dalgonaSelectTimer');
+      const dalgonaHeatLabelEl = container.querySelector('#dalgonaHeatLabel');
+      const dalgonaHeatFillEl = container.querySelector('#dalgonaHeatFill');
+      const dalgonaHeatValEl = container.querySelector('#dalgonaHeatVal');
+      const dalgonaCrackFillEl = container.querySelector('#dalgonaCrackFill');
+      const dalgonaCrackValEl = container.querySelector('#dalgonaCrackVal');
+      const dalgonaProgFillEl = container.querySelector('#dalgonaProgFill');
+      const dalgonaProgValEl = container.querySelector('#dalgonaProgVal');
+      const dalgonaFeedEl = container.querySelector('#dalgonaFeed');
+
+      const btnGlassLeftEl = container.querySelector('#btnGlassLeft');
+      const btnGlassRightEl = container.querySelector('#btnGlassRight');
+      const glassFeedEl = container.querySelector('#glassFeed');
+      const btnScreenExitEl = container.querySelector('#btnScreenExit');
+
+      const lightsFeedEl = container.querySelector('#lightsFeed');
+      const lightsStealthBadgeEl = container.querySelector('#lightsStealthBadge');
+      const lightsNoiseFillEl = container.querySelector('#lightsNoiseFill');
+      const lightsNoiseValEl = container.querySelector('#lightsNoiseVal');
+      const lightsPanicFillEl = container.querySelector('#lightsPanicFill');
+      const lightsPanicValEl = container.querySelector('#lightsPanicVal');
+      const lightsStamFillEl = container.querySelector('#lightsStamFill');
+      const lightsStamValEl = container.querySelector('#lightsStamVal');
+      const lightsDecreeBannerEl = container.querySelector('#lightsDecreeBanner');
+      const lightsDecreeTitleEl = container.querySelector('#lightsDecreeTitle');
+      const lightsDecreeSubEl = container.querySelector('#lightsDecreeSub');
+      const lightsGapPillEl = container.querySelector('#lightsGapPill');
+      const btnLightsSprintEl = container.querySelector('#btnLightsSprint');
+
+      const vsLocalHpEl = container.querySelector('#vsLocalHp');
+      const vsRivalHpEl = container.querySelector('#vsRivalHp');
+      const vsLocalStamEl = container.querySelector('#vsLocalStam');
+      const vsRivalStamEl = container.querySelector('#vsRivalStam');
+      const vsLocalRoleEl = container.querySelector('#vsLocalRole');
+      const vsRivalRoleEl = container.querySelector('#vsRivalRole');
+      const vsStrikesValEl = container.querySelector('#vsStrikesVal');
+      const gambitOverlayEl = container.querySelector('#gambitOverlay');
+      const gambitHeadEl = container.querySelector('#gambitHead');
+      const gambitFootEl = container.querySelector('#gambitFoot');
+      const btnArenaDashEl = container.querySelector('#btnArenaDash');
+      const btnArenaGuardEl = container.querySelector('#btnArenaGuard');
+      const btnArenaStrikeEl = container.querySelector('#btnArenaStrike');
+
       const towGaugeFrameEl = container.querySelector('#towGaugeFrame');
       const towTeamANameEl = container.querySelector('#towTeamAName');
       const towTeamBNameEl = container.querySelector('#towTeamBName');
@@ -639,6 +948,8 @@ export function ArenaScreen(container, nav, params = {}) {
       const inputBuffer = createInputBuffer(120);
       const aq = createAdaptiveQualityState();
 
+      const initialQuality = PerfConfig.getArenaQualityMode();
+      particles.setQualityMode(initialQuality);
       const arenaCtx = {
         roundSpec,
         tunables,
@@ -648,9 +959,11 @@ export function ArenaScreen(container, nav, params = {}) {
         },
         viewWorldW: 540,
         viewWorldH: 960,
+        screenW: 360,
+        screenH: 640,
         particles,
         simulator,
-        qualityMode: 'NORMAL',
+        qualityMode: initialQuality,
         rng: Math.random,
       };
 
@@ -673,7 +986,9 @@ export function ArenaScreen(container, nav, params = {}) {
       emotePlayer.clearAll();
       gameModule.init(arenaCtx, crowd, GameState);
 
-      const preRoundTotalSec = Math.max(5, Math.min(20, Number(tunables.preRoundCountdownSec) || 10));
+      const preRoundTotalSec = isDalgona || isLightsOut || isSquidArena
+        ? 0
+        : Math.max(5, Math.min(20, Number(tunables.preRoundCountdownSec) || 10));
       let preRoundRemainingSec = preRoundTotalSec;
       let preRoundPrevWhole = -1;
       let preRoundGoUntilMs = 0;
@@ -685,6 +1000,17 @@ export function ArenaScreen(container, nav, params = {}) {
       let syncHoldBtnUI = null;
       let pendingRhythmTap = null;
       let pendingPullTap = false;
+      let pendingGlassLeft = false;
+      let pendingGlassRight = false;
+      let sprintHeldBtn = false;
+      let pendingArenaDash = false;
+      let pendingArenaStrike = false;
+      let arenaGuardHeldBtn = false;
+      let pointerX = NaN;
+      let pointerY = NaN;
+      let pointerDown = false;
+      let pointerJustDown = false;
+      let pointerJustUp = false;
       let speedHackUntil = 0;
       const keysDown = new Set();
       const activePullPointers = new Set();
@@ -725,7 +1051,166 @@ export function ArenaScreen(container, nav, params = {}) {
         }
       };
 
-      if (isTugOfWar) {
+      if (btnScreenExitEl) {
+        btnScreenExitEl.onclick = () => {
+          TelegramBridge.haptic('light');
+          nav.go(activeTourney ? 'tournaments' : 'home');
+        };
+      }
+
+      const toCanvasCoords = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      };
+
+      let onCanvasPointerDown = null;
+      let onCanvasPointerMove = null;
+      let onCanvasPointerUp = null;
+
+      if (isScreenSpace) {
+        onCanvasPointerDown = (e) => {
+          e.preventDefault();
+          const pt = toCanvasCoords(e);
+          pointerX = pt.x;
+          pointerY = pt.y;
+          pointerDown = true;
+          pointerJustDown = true;
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch {}
+        };
+        onCanvasPointerMove = (e) => {
+          const pt = toCanvasCoords(e);
+          pointerX = pt.x;
+          pointerY = pt.y;
+        };
+        onCanvasPointerUp = (e) => {
+          const pt = toCanvasCoords(e);
+          pointerX = pt.x;
+          pointerY = pt.y;
+          pointerDown = false;
+          pointerJustUp = true;
+        };
+        canvas.addEventListener('pointerdown', onCanvasPointerDown);
+        canvas.addEventListener('pointermove', onCanvasPointerMove);
+        canvas.addEventListener('pointerup', onCanvasPointerUp);
+        canvas.addEventListener('pointercancel', onCanvasPointerUp);
+        canvas.addEventListener('pointerleave', onCanvasPointerUp);
+      }
+
+      if (isDalgona) {
+        const tinBtns = container.querySelectorAll('[data-tin]');
+        tinBtns.forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.getAttribute('data-tin'));
+            if (Number.isInteger(idx) && typeof gameModule.selectTin === 'function') {
+              if (gameModule.selectTin(idx)) {
+                TelegramBridge.haptic('medium');
+                if (dalgonaSelectOverlayEl) dalgonaSelectOverlayEl.hidden = true;
+              }
+            }
+          };
+        });
+      } else if (isGlassBridge) {
+        if (btnGlassLeftEl) {
+          btnGlassLeftEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (preRoundRemainingSec > 0) return;
+            TelegramBridge.haptic('light');
+            pendingGlassLeft = true;
+          });
+        }
+        if (btnGlassRightEl) {
+          btnGlassRightEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (preRoundRemainingSec > 0) return;
+            TelegramBridge.haptic('light');
+            pendingGlassRight = true;
+          });
+        }
+      } else if (isLightsOut) {
+        const joyPadL = container.querySelector('#joyPadLights');
+        const joyKnobL = container.querySelector('#joyKnobLights');
+        if (joyPadL && joyKnobL) {
+          joystickCtrl = createJoystick(joyPadL, joyKnobL, (dx, dy) => {
+            joyX = dx;
+            joyY = dy;
+          });
+        }
+        if (btnLightsSprintEl) {
+          const setSprintBtn = (active) => {
+            sprintHeldBtn = active;
+            btnLightsSprintEl.classList.toggle('is-pressed', active);
+            btnLightsSprintEl.classList.toggle('is-held', active);
+            btnLightsSprintEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+          };
+          btnLightsSprintEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            TelegramBridge.haptic('light');
+            setSprintBtn(true);
+          });
+          btnLightsSprintEl.addEventListener('pointerup', () => setSprintBtn(false));
+          btnLightsSprintEl.addEventListener('pointercancel', () => setSprintBtn(false));
+          btnLightsSprintEl.addEventListener('pointerleave', () => setSprintBtn(false));
+        }
+      } else if (isSquidArena) {
+        const joyPadA = container.querySelector('#joyPadArena');
+        const joyKnobA = container.querySelector('#joyKnobArena');
+        if (joyPadA && joyKnobA) {
+          joystickCtrl = createJoystick(joyPadA, joyKnobA, (dx, dy) => {
+            joyX = dx;
+            joyY = dy;
+          });
+        }
+        if (btnArenaDashEl) {
+          btnArenaDashEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            TelegramBridge.haptic('light');
+            pendingArenaDash = true;
+          });
+        }
+        if (btnArenaStrikeEl) {
+          btnArenaStrikeEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            TelegramBridge.haptic('medium');
+            pendingArenaStrike = true;
+          });
+        }
+        if (btnArenaGuardEl) {
+          btnArenaGuardEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            arenaGuardHeldBtn = true;
+            btnArenaGuardEl.classList.add('is-pressed');
+          });
+          const endGuard = () => {
+            arenaGuardHeldBtn = false;
+            btnArenaGuardEl.classList.remove('is-pressed');
+          };
+          btnArenaGuardEl.addEventListener('pointerup', endGuard);
+          btnArenaGuardEl.addEventListener('pointercancel', endGuard);
+          btnArenaGuardEl.addEventListener('pointerleave', endGuard);
+        }
+        if (gambitOverlayEl) {
+          gambitOverlayEl.querySelectorAll('[data-gambit]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const gid = btn.getAttribute('data-gambit');
+              if (typeof gameModule.selectGambit === 'function' && gameModule.selectGambit(gid)) {
+                TelegramBridge.haptic('heavy');
+              }
+            });
+          });
+        }
+      } else if (isTugOfWar) {
         if (btnTowPullEl) {
           btnTowPullEl.disabled = true;
           btnTowPullEl.addEventListener('pointerdown', (e) => {
@@ -874,6 +1359,45 @@ export function ArenaScreen(container, nav, params = {}) {
       }
 
       const onKeyDown = (e) => {
+        if (isDalgona) {
+          const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
+          if (Object.prototype.hasOwnProperty.call(map, e.code) && typeof gameModule.selectTin === 'function') {
+            if (gameModule.selectTin(map[e.code])) {
+              TelegramBridge.haptic('medium');
+              if (dalgonaSelectOverlayEl) dalgonaSelectOverlayEl.hidden = true;
+            }
+          }
+          return;
+        }
+        if (isGlassBridge) {
+          if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+            e.preventDefault();
+            if (!e.repeat && preRoundRemainingSec <= 0) pendingGlassLeft = true;
+          } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+            e.preventDefault();
+            if (!e.repeat && preRoundRemainingSec <= 0) pendingGlassRight = true;
+          }
+          return;
+        }
+        if (isSquidArena) {
+          if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+            e.preventDefault();
+          }
+          if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
+            const gids = ['vips_dagger', 'iron_resolve', 'shadow_feint'];
+            const pick = gids[Number(e.code.slice(-1)) - 1];
+            if (typeof gameModule.selectGambit === 'function') gameModule.selectGambit(pick);
+            return;
+          }
+          if (e.code === 'Space' || e.code === 'KeyJ') {
+            e.preventDefault();
+            if (!e.repeat) pendingArenaStrike = true;
+          } else if (e.code === 'KeyL') {
+            if (!e.repeat) pendingArenaDash = true;
+          }
+          keysDown.add(e.code);
+          return;
+        }
         if (isTugOfWar && (e.code === 'Space' || e.code === 'Enter')) {
           e.preventDefault();
           if (!e.repeat) fireTowPullPress('kbd');
@@ -894,6 +1418,11 @@ export function ArenaScreen(container, nav, params = {}) {
       };
 
       const onKeyUp = (e) => {
+        if (isLightsOut || isSquidArena) {
+          keysDown.delete(e.code);
+          return;
+        }
+        if (isScreenSpace) return;
         if (isTugOfWar && (e.code === 'Space' || e.code === 'Enter')) {
           releaseTowPullPress('kbd');
           return;
@@ -911,6 +1440,13 @@ export function ArenaScreen(container, nav, params = {}) {
       cleanupListeners = () => {
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
+        if (onCanvasPointerDown) canvas.removeEventListener('pointerdown', onCanvasPointerDown);
+        if (onCanvasPointerMove) canvas.removeEventListener('pointermove', onCanvasPointerMove);
+        if (onCanvasPointerUp) {
+          canvas.removeEventListener('pointerup', onCanvasPointerUp);
+          canvas.removeEventListener('pointercancel', onCanvasPointerUp);
+          canvas.removeEventListener('pointerleave', onCanvasPointerUp);
+        }
       };
 
       // Pre-allocated zero-GC scratch buffers
@@ -930,11 +1466,12 @@ export function ArenaScreen(container, nav, params = {}) {
         const rect = container.getBoundingClientRect();
         cssW = Math.max(300, Math.round(rect.width || 360));
         cssH = Math.max(480, Math.round(rect.height || 640));
-        // ULTRA low-end: cap DPR at 1 (no 2x/3x rendering)
-        const dpr = Math.min(window.devicePixelRatio || 1, 1);
+        const dpr = PerfConfig.getClampedDpr();
         canvas.width = Math.round(cssW * dpr);
         canvas.height = Math.round(cssH * dpr);
         renderScale = computeArenaRenderScale(cssW, cssH);
+        arenaCtx.screenW = cssW;
+        arenaCtx.screenH = cssH;
       };
       resizeCanvas();
       window.addEventListener('resize', resizeCanvas);
@@ -958,6 +1495,19 @@ export function ArenaScreen(container, nav, params = {}) {
       let prevTowLocalTotal = -1;
       let prevTowLastTapSeq = -1;
       let prevTowFallState = null;
+      let prevDalgonaSelectText = '';
+      let prevDalgonaFeedKey = '';
+      let prevGlassFeedKey = '';
+      let prevLightsFeedKey = '';
+      let prevLightsNoisePct = -1;
+      let prevLightsPanicPct = -1;
+      let prevLightsStamPct = -1;
+      let prevLightsDecreeKey = '';
+      let prevLightsBadge = '';
+      let prevLightsGapText = '';
+      let prevHeatPct = -1;
+      let prevCrackPct = -1;
+      let prevProgPct = -1;
 
       let lastTime = performance.now();
       let fpsSampleAccum = 0;
@@ -1049,12 +1599,13 @@ export function ArenaScreen(container, nav, params = {}) {
         fpsSampleAccum += dt;
         if (fpsSampleAccum >= 0.5) {
           displayedFps = Math.round(fpsFrames / fpsSampleAccum);
-          const nextMode = stepAdaptiveQuality(
+          const adaptiveMode = stepAdaptiveQuality(
             aq,
             displayedFps,
             fpsSampleAccum,
             tunables.adaptiveFpsThreshold
           );
+          const nextMode = PerfConfig.isLiteMode() ? 'LOW' : adaptiveMode;
           if (nextMode !== arenaCtx.qualityMode) {
             arenaCtx.qualityMode = nextMode;
             particles.setQualityMode(nextMode);
@@ -1079,8 +1630,16 @@ export function ArenaScreen(container, nav, params = {}) {
         pendingRhythmTap = null;
         const pullTapNow = pendingPullTap;
         pendingPullTap = false;
+        const glassLeftNow = pendingGlassLeft;
+        pendingGlassLeft = false;
+        const glassRightNow = pendingGlassRight;
+        pendingGlassRight = false;
+        const justDownNow = pointerJustDown;
+        pointerJustDown = false;
+        const justUpNow = pointerJustUp;
+        pointerJustUp = false;
 
-        // Synchronized Pre-Round Countdown Gate (ALL games lock controls until 0)
+        // Synchronized Pre-Round Countdown Gate (ALL games lock controls until 0; Dalgona uses its 5s shape select instead)
         const inPreRound = preRoundRemainingSec > 0;
         if (inPreRound) {
           preRoundRemainingSec = Math.max(0, preRoundRemainingSec - dt);
@@ -1129,6 +1688,11 @@ export function ArenaScreen(container, nav, params = {}) {
           emotePlayer.cancelOnMoveOrRoundStart('local');
         }
 
+        const dashNow = pendingArenaDash;
+        pendingArenaDash = false;
+        const strikeNow = pendingArenaStrike;
+        pendingArenaStrike = false;
+
         if (!inPreRound) {
           gameModule.update(dt, {
             moveX: effectiveMoveX,
@@ -1137,6 +1701,17 @@ export function ArenaScreen(container, nav, params = {}) {
             overrideSpeed,
             rhythmTap: effectiveRhythmTap,
             pullTap: effectivePullTap,
+            pointerX,
+            pointerY,
+            pointerDown,
+            pointerJustDown: justDownNow,
+            pointerJustUp: justUpNow,
+            leftTap: glassLeftNow,
+            rightTap: glassRightNow,
+            sprint: sprintHeldBtn || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'),
+            arenaDash: dashNow,
+            arenaStrike: strikeNow,
+            arenaGuard: arenaGuardHeldBtn || keysDown.has('KeyK') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'),
           });
         }
         particles.update(dt);
@@ -1162,11 +1737,17 @@ export function ArenaScreen(container, nav, params = {}) {
           spatialGrid.rebuild(crowd.players);
         }
 
+        let visCount = 0;
         if (ctx) {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.imageSmoothingEnabled = false;
 
-          if (isRedLight && courtyard) {
+          let metrics;
+          if (isScreenSpace) {
+            gameModule.render(ctx, arenaCtx.camera);
+            metrics = gameModule.getMetrics();
+          } else {
+            if (isRedLight && courtyard) {
             if (!sandPattern) {
               sandPattern = ctx.createPattern(courtyard.sandTile, 'repeat');
             }
@@ -1309,7 +1890,7 @@ export function ArenaScreen(container, nav, params = {}) {
           });
 
           const cullFactor = arenaCtx.qualityMode === 'LOW' ? 0.7 : 1.0;
-          const metrics = gameModule.getMetrics();
+          metrics = gameModule.getMetrics();
           const padWorld = 32;
           spatialGrid.queryRectInto(
             camLeft - padWorld,
@@ -1318,7 +1899,7 @@ export function ArenaScreen(container, nav, params = {}) {
             camTop + viewWorldH + padWorld,
             gridCandidates
           );
-          const visCount = cullVisiblePlayersInto(
+          visCount = cullVisiblePlayersInto(
             gridCandidates,
             camLeft,
             camTop,
@@ -1348,9 +1929,16 @@ export function ArenaScreen(container, nav, params = {}) {
             ctx.fillRect(sx + shadowPadX, sy + drawSize - 2, shadowW, 2);
           }
 
+          const maxRivals = PerfConfig.getMaxVisibleRivals();
+          let rivalsDrawn = 0;
+
           // Pass B: pre-baked 16x16 1:1 sprites (walk, idle bob/blink, 3-stage fall, on-body emotes, Tug of War poses)
           for (let i = 0; i < visCount; i++) {
             const p = visiblePlayers[i];
+            if (!p.isLocal) {
+              if (rivalsDrawn >= maxRivals) continue;
+              rivalsDrawn += 1;
+            }
             const sx = ((p.x - camLeft) * zoom) | 0;
             const sy = ((p.y - camTop) * zoom) | 0;
 
@@ -1420,6 +2008,7 @@ export function ArenaScreen(container, nav, params = {}) {
 
           // Pass C: pooled confetti & trail sparks (max 80, 40 LOW)
           particles.render(ctx, camLeft, camTop, viewWorldW, viewWorldH, zoom);
+          } // end !isScreenSpace
 
           // Dirty-checked HUD DOM updates
           if (aliveEl && metrics.aliveCount !== prevAlive) {
@@ -1428,8 +2017,25 @@ export function ArenaScreen(container, nav, params = {}) {
           }
 
           if (distEl) {
-            const distM = Math.max(0, Math.round((crowd.localPlayer.y - finishY) / 10));
-            const distText = distM === 0 ? 'CROSSED!' : `FINISH ${distM}M`;
+            let distText;
+            if (isDalgona && typeof gameModule.getState === 'function') {
+              const st = gameModule.getState();
+              distText = `CUT ${Math.round((st.progress || 0) * 100)}%`;
+            } else if (isGlassBridge && typeof gameModule.getState === 'function') {
+              const st = gameModule.getState();
+              distText = `STEP ${Math.max(0, st.step)}/${st.totalSteps}`;
+            } else if (isLightsOut && typeof gameModule.getState === 'function') {
+              const st = gameModule.getState();
+              distText =
+                st.hideoutPhase === 'gap'
+                  ? `NO SHADOWS ${Math.max(1, Math.ceil(st.hideoutTimer))}S`
+                  : st.frenzyActive
+                  ? 'FRENZY!'
+                  : `NOISE ${st.noiseLevel}%`;
+            } else {
+              const distM = Math.max(0, Math.round((crowd.localPlayer.y - finishY) / 10));
+              distText = distM === 0 ? 'CROSSED!' : `FINISH ${distM}M`;
+            }
             if (distText !== prevDistText) {
               prevDistText = distText;
               distEl.textContent = distText;
@@ -1438,7 +2044,9 @@ export function ArenaScreen(container, nav, params = {}) {
 
           if (timerValEl) {
             const sec = Math.max(0, Math.ceil(metrics.roundTimeRemaining));
-            const timerText = `00:${String(sec).padStart(2, '0')}`;
+            const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+            const ss = String(sec % 60).padStart(2, '0');
+            const timerText = `${mm}:${ss}`;
             if (timerText !== prevTimerText) {
               prevTimerText = timerText;
               timerValEl.textContent = timerText;
@@ -1591,6 +2199,211 @@ export function ArenaScreen(container, nav, params = {}) {
             }
           }
 
+          // Dalgona Honeycomb dirty-checked HUD sync
+          if (isDalgona && typeof gameModule.getState === 'function') {
+            const ds = gameModule.getState();
+            if (dalgonaSelectOverlayEl) {
+              const showSelect = ds.phase === 'select';
+              if (dalgonaSelectOverlayEl.hidden === showSelect) {
+                dalgonaSelectOverlayEl.hidden = !showSelect;
+              }
+              if (showSelect && dalgonaSelectTimerEl) {
+                const txt = `${Math.max(0, ds.selectTimeLeft).toFixed(1)}S`;
+                if (txt !== prevDalgonaSelectText) {
+                  prevDalgonaSelectText = txt;
+                  dalgonaSelectTimerEl.textContent = txt;
+                }
+              }
+            }
+            const heatPct = Math.round((ds.needleHeat || 0) * 100);
+            if (heatPct !== prevHeatPct) {
+              prevHeatPct = heatPct;
+              if (dalgonaHeatFillEl) {
+                dalgonaHeatFillEl.style.width = `${heatPct}%`;
+                dalgonaHeatFillEl.classList.toggle('is-overheat', heatPct > 72);
+              }
+              if (dalgonaHeatValEl) dalgonaHeatValEl.textContent = heatPct > 72 ? 'COOL!' : `${heatPct}%`;
+              if (dalgonaHeatLabelEl) dalgonaHeatLabelEl.style.color = heatPct > 72 ? '#FF2D7A' : '';
+            }
+            const crackPct = Math.round(ds.crackMeter || 0);
+            if (crackPct !== prevCrackPct) {
+              prevCrackPct = crackPct;
+              if (dalgonaCrackFillEl) dalgonaCrackFillEl.style.width = `${crackPct}%`;
+              if (dalgonaCrackValEl) dalgonaCrackValEl.textContent = `${crackPct}%`;
+            }
+            const progPct = Math.round((ds.progress || 0) * 100);
+            if (progPct !== prevProgPct) {
+              prevProgPct = progPct;
+              if (dalgonaProgFillEl) dalgonaProgFillEl.style.width = `${progPct}%`;
+              if (dalgonaProgValEl) dalgonaProgValEl.textContent = `${progPct}%`;
+            }
+            if (dalgonaFeedEl && Array.isArray(ds.rivalFeed)) {
+              const fk = ds.rivalFeed.map((f) => f.text).join('|');
+              if (fk !== prevDalgonaFeedKey) {
+                prevDalgonaFeedKey = fk;
+                dalgonaFeedEl.innerHTML = ds.rivalFeed
+                  .slice(0, 2)
+                  .map((f) => `<span class="dalgona-feed-item is-${f.kind}">${f.text}</span>`)
+                  .join('');
+              }
+            }
+          }
+
+          // Glass Bridge live feed sync
+          if (isGlassBridge && typeof gameModule.getState === 'function') {
+            const gs = gameModule.getState();
+            if (glassFeedEl && Array.isArray(gs.feed)) {
+              const fk = gs.feed.map((f) => f.text).join('|');
+              if (fk !== prevGlassFeedKey) {
+                prevGlassFeedKey = fk;
+                glassFeedEl.innerHTML = gs.feed
+                  .slice(0, 2)
+                  .map((f) => `<span class="dalgona-feed-item is-${f.kind}">${f.text}</span>`)
+                  .join('');
+              }
+            }
+          }
+
+          // Lights Out live stealth, noise, panic, gap countdown & stacked kill-feed sync
+          if (isLightsOut && typeof gameModule.getState === 'function') {
+            const ls = gameModule.getState();
+            const np = Math.round(ls.noiseLevel || 0);
+            if (np !== prevLightsNoisePct) {
+              prevLightsNoisePct = np;
+              if (lightsNoiseFillEl) {
+                lightsNoiseFillEl.style.width = `${np}%`;
+                lightsNoiseFillEl.classList.toggle('is-loud', np > 40);
+              }
+              if (lightsNoiseValEl) lightsNoiseValEl.textContent = `${np}%`;
+            }
+            const pp = Math.round(ls.panicLevel || 0);
+            if (pp !== prevLightsPanicPct) {
+              prevLightsPanicPct = pp;
+              if (lightsPanicFillEl) {
+                lightsPanicFillEl.style.width = `${pp}%`;
+                lightsPanicFillEl.classList.toggle('is-critical', pp >= 72);
+              }
+              if (lightsPanicValEl) lightsPanicValEl.textContent = `${pp}%`;
+            }
+            const sp = Math.round(ls.staminaLevel ?? 100);
+            if (sp !== prevLightsStamPct) {
+              prevLightsStamPct = sp;
+              if (lightsStamFillEl) {
+                lightsStamFillEl.style.width = `${sp}%`;
+                lightsStamFillEl.classList.toggle('is-low', sp <= 25);
+              }
+              if (lightsStamValEl) lightsStamValEl.textContent = `${sp}%`;
+            }
+            if (lightsDecreeBannerEl) {
+              const dec = ls.activeDecree;
+              const dk = dec ? `${dec.id}:${Math.max(1, Math.ceil(dec.remaining))}` : '';
+              if (dk !== prevLightsDecreeKey) {
+                prevLightsDecreeKey = dk;
+                lightsDecreeBannerEl.hidden = !dec;
+                if (dec) {
+                  if (lightsDecreeTitleEl) {
+                    lightsDecreeTitleEl.textContent = `PA DECREE: ${dec.title} · ${Math.max(1, Math.ceil(dec.remaining))}S`;
+                  }
+                  if (lightsDecreeSubEl) {
+                    lightsDecreeSubEl.textContent = dec.subtitle;
+                  }
+                }
+              }
+            }
+            if (lightsGapPillEl) {
+              const showGap = ls.hideoutPhase === 'gap' && ls.phase === 'play';
+              lightsGapPillEl.hidden = !showGap;
+              if (showGap) {
+                const gapTxt = `NEXT SHADOWS IN: ${Math.max(1, Math.ceil(ls.hideoutTimer))}S`;
+                if (gapTxt !== prevLightsGapText) {
+                  prevLightsGapText = gapTxt;
+                  lightsGapPillEl.textContent = gapTxt;
+                }
+              } else {
+                prevLightsGapText = '';
+              }
+            }
+            const badgeText = ls.blockedByOccupied
+              ? 'OCCUPIED'
+              : ls.hidden
+              ? 'HIDDEN'
+              : ls.frenzyActive
+              ? 'FRENZY!'
+              : ls.tensionLevel > 0.65
+              ? 'DANGER!'
+              : np > 35
+              ? 'NOISY!'
+              : 'QUIET';
+            if (badgeText !== prevLightsBadge && lightsStealthBadgeEl) {
+              prevLightsBadge = badgeText;
+              lightsStealthBadgeEl.textContent = badgeText;
+              lightsStealthBadgeEl.className = `lights-stealth-badge ${
+                badgeText === 'HIDDEN'
+                  ? 'is-hidden'
+                  : badgeText === 'DANGER!' || badgeText === 'FRENZY!' || badgeText === 'OCCUPIED'
+                  ? 'is-danger'
+                  : badgeText === 'NOISY!'
+                  ? 'is-noisy'
+                  : ''
+              }`;
+            }
+            if (lightsFeedEl && Array.isArray(ls.feed)) {
+              const fk = ls.feed.map((f) => `${f.id || f.text}`).join('|');
+              if (fk !== prevLightsFeedKey) {
+                prevLightsFeedKey = fk;
+                lightsFeedEl.innerHTML = ls.feed
+                  .slice(0, 4)
+                  .map(
+                    (f, idx) =>
+                      `<div class="lights-feed-item is-${f.kind}" style="opacity:${Math.max(
+                        0.45,
+                        1 - idx * 0.16
+                      ).toFixed(2)};">${f.text}</div>`
+                  )
+                  .join('');
+              }
+            }
+          }
+
+          // Apex Court dual VS HP, Stamina, Roles, Chalk Strikes & Gambit Overlay sync
+          if (isSquidArena && typeof gameModule.getState === 'function') {
+            const fs = gameModule.getState();
+            if (vsLocalHpEl) vsLocalHpEl.style.width = `${Math.max(0, fs.localHp)}%`;
+            if (vsRivalHpEl) vsRivalHpEl.style.width = `${Math.max(0, fs.rivalHp)}%`;
+            if (vsLocalStamEl) vsLocalStamEl.style.width = `${Math.max(0, fs.localStamina)}%`;
+            if (vsRivalStamEl) vsRivalStamEl.style.width = `${Math.max(0, fs.rivalStamina)}%`;
+            if (vsLocalRoleEl) {
+              const lr = fs.localRole === 'attacker' ? 'ATK' : 'DEF';
+              vsLocalRoleEl.textContent = lr;
+              vsLocalRoleEl.className = `vs-role-badge ${lr === 'ATK' ? 'is-atk' : 'is-def'}`;
+            }
+            if (vsRivalRoleEl) {
+              const rr = fs.rivalRole === 'attacker' ? 'ATK' : 'DEF';
+              vsRivalRoleEl.textContent = rr;
+              vsRivalRoleEl.className = `vs-role-badge ${rr === 'ATK' ? 'is-atk' : 'is-def'}`;
+            }
+            if (vsStrikesValEl) {
+              vsStrikesValEl.textContent = `${fs.chalkStrikes || 0}/${fs.maxChalkStrikes || 3} OUT`;
+            }
+            if (gambitOverlayEl) {
+              const showG = fs.phase === 'gambit' || fs.phase === 'reveal';
+              gambitOverlayEl.hidden = !showG;
+              if (showG) {
+                if (gambitHeadEl) {
+                  gambitHeadEl.textContent =
+                    fs.phase === 'reveal'
+                      ? 'REVEALED! BRACE FOR IMPACT!'
+                      : `SECRET GAMBIT · ${Math.max(1, Math.ceil(fs.gambitTimeLeft))}S`;
+                }
+                if (gambitFootEl && fs.phase === 'reveal') {
+                  const nm = (id) =>
+                    id === 'vips_dagger' ? "VIP'S DAGGER" : id === 'iron_resolve' ? 'IRON RESOLVE' : 'SHADOW FEINT';
+                  gambitFootEl.textContent = `YOU: ${nm(fs.localGambit)}  VS  #218: ${nm(fs.rivalGambit)}`;
+                }
+              }
+            }
+          }
+
           const flash = gameModule.consumeFeedbackFlash?.();
           if (flash) triggerFlash(flash);
 
@@ -1601,7 +2414,7 @@ export function ArenaScreen(container, nav, params = {}) {
           }
 
           // 80x80 minimap throttled to tunables.minimapHz (default 5Hz NORMAL / 3Hz LOW)
-          if (!isTugOfWar && mctx) {
+          if (!isTugOfWar && !isScreenSpace && mctx) {
             const mmInterval =
               arenaCtx.qualityMode === 'LOW' ? minimapLowInterval : minimapNormalInterval;
             minimapAccum += dt;
@@ -1618,7 +2431,39 @@ export function ArenaScreen(container, nav, params = {}) {
           roundEndedHandled = true;
           const activeSession = TournamentManager.getActiveSession();
 
-          if (activeSession) {
+          if (isPractice && !activeSession) {
+            if (roundRes.survived) {
+              TelegramBridge.haptic('success');
+              bannerEl.textContent = 'PRACTICE CLEARED!';
+              showToast('PRACTICE CLEARED! NO STARS RISKED', 'gold');
+              victoryNavigateTimer = window.setTimeout(() => {
+                nav.go('home');
+              }, 1100);
+            } else {
+              TelegramBridge.haptic('error');
+              if (deathSpriteCanvas) {
+                const elimEm = getEmoteById(Inventory.getEquippedId('emote_elimination') || 'emote_elim_fall');
+                if (stopDeathEmote) stopDeathEmote();
+                stopDeathEmote = startEmotePreviewLoop(deathSpriteCanvas, () => GameState.character, elimEm, {
+                  scale: 5,
+                  showNumber: true,
+                  glowColor: () => Inventory.getPrimarySetGlowColor(),
+                });
+              }
+              container.querySelector('#deathStatsLine').textContent =
+                `PRACTICE · ${roundSpec.name || roundSpec.gameId.toUpperCase()} · ${Number(roundRes.survivedSeconds || 0).toFixed(1)}S`;
+              container.querySelector('#deathRankLine').textContent = 'FREE TRAINING · NO STARS LOST';
+              container.querySelector('#deathReasonLine').textContent =
+                `Reason: ${roundRes.killedBy || 'Eliminated'}`;
+              const shareBtn = container.querySelector('#btnDeathShare');
+              const contBtn = container.querySelector('#btnDeathContinue');
+              shareBtn.innerHTML = `${renderPixelIcon('home', '#FFFFFF', 14)}<span>HOME</span>`;
+              contBtn.innerHTML = `${renderPixelIcon('repeat', '#FFFFFF', 14)}<span>RETRY</span>`;
+              shareBtn.onclick = () => nav.go('home');
+              contBtn.onclick = () => nav.go('arena', { roundSpec });
+              deathOverlay.hidden = false;
+            }
+          } else if (activeSession) {
             const tourneyOut = TournamentManager.handleArenaRoundComplete(roundRes);
             if (tourneyOut && !tourneyOut.finished) {
               TelegramBridge.haptic('success');

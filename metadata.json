@@ -1,6 +1,6 @@
 {
-  "name": "Pixel Character Creator",
-  "description": "Mobile-first 12×12 procedural pixel avatar creator with instant animated preview, local save, and crisp 8× PNG export.",
+  "name": "PIXEL SQUID",
+  "description": "500-player top-down pixel survival game featuring Red Light / Green Light, Rhythm Sprint, Tug of War, 16x16 pixel avatars, and multiplayer lobby.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

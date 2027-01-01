@@ -19,7 +19,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 0,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo'],
   },
   T10_50: {
     id: 'T10_50',
@@ -36,7 +36,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 20,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
   },
   T50_100: {
     id: 'T50_100',
@@ -53,7 +53,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 40,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper'],
   },
   T100_200: {
     id: 'T100_200',
@@ -70,7 +70,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 60,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
   },
   T200_300: {
     id: 'T200_300',
@@ -87,7 +87,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 80,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'tug_of_war_classic'],
   },
   T300_400: {
     id: 'T300_400',
@@ -104,7 +104,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 100,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
   },
   T400_500: {
     id: 'T400_500',
@@ -121,7 +121,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 120,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
   },
   T500_1000: {
     id: 'T500_1000',
@@ -138,7 +138,7 @@ export const TOURNAMENT_TIERS = {
     hostFeeStars: 200,
     countdownSec: 15,
     autoStart: true,
-    allowedGameIds: ['red_light_classic', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
+    allowedGameIds: ['red_light_classic', 'dalgona_honeycomb', 'glass_bridge', 'lights_out_midnight', 'final_squid_arena', 'rhythm_sprint_classic', 'red_light_turbo', 'rhythm_sprint_hyper', 'red_light_double', 'rhythm_sprint_blitz'],
   },
 };
 
@@ -246,6 +246,50 @@ export const TOURNAMENT_GAMES = {
     mediumOnly: true,
     accent: '#FF2D7A',
     iconType: 'bolt',
+  },
+  dalgona_honeycomb: {
+    id: 'dalgona_honeycomb',
+    moduleId: 'dalgona',
+    name: 'Dalgona Honeycomb',
+    shortName: 'Dalgona',
+    durationSec: 45,
+    elimRate: '55%',
+    speedMultiplier: 1.0,
+    accent: '#FFB800',
+    iconType: 'star',
+  },
+  glass_bridge: {
+    id: 'glass_bridge',
+    moduleId: 'glass_bridge',
+    name: 'Glass Stepping Stones',
+    shortName: 'Glass Bridge',
+    durationSec: 55,
+    elimRate: '68%',
+    speedMultiplier: 1.0,
+    accent: '#00E5FF',
+    iconType: 'shield',
+  },
+  lights_out_midnight: {
+    id: 'lights_out_midnight',
+    moduleId: 'lights_out',
+    name: 'Lights Out: Midnight Dormitory',
+    shortName: 'Lights Out',
+    durationSec: 300,
+    elimRate: '68%',
+    speedMultiplier: 1.0,
+    accent: '#FF2A4B',
+    iconType: 'eye',
+  },
+  final_squid_arena: {
+    id: 'final_squid_arena',
+    moduleId: 'squid_arena',
+    name: 'The Royal Betrayal: Apex Court',
+    shortName: 'Apex Court',
+    durationSec: 75,
+    elimRate: '99%',
+    speedMultiplier: 1.0,
+    accent: '#FFB800',
+    iconType: 'crown',
   },
 };
 

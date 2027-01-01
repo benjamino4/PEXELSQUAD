@@ -95,245 +95,251 @@ export function CustomizeScreen(container, nav) {
     const setGlow = Inventory.getPrimarySetGlowColor();
     const glowStyle = setGlow ? `background-image:radial-gradient(circle, ${setGlow}38 0%, transparent 72%);` : '';
     container.innerHTML = `
-      <div class="topbar">
-        <button type="button" class="px-btn topbar-back" id="btnBackHome" data-testid="custom-back-btn">
-          ${renderPixelIcon('back', '#FFFFFF', 14)}
-          <span>HOME</span>
-        </button>
-        <h2 class="topbar-title">CUSTOMIZE</h2>
-        ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
-      </div>
+      <div class="arcade-container customize-container">
+        <div class="topbar">
+          <button type="button" class="px-btn topbar-back" id="btnBackHome" data-testid="custom-back-btn">
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HOME</span>
+          </button>
+          <h2 class="topbar-title">CUSTOMIZE</h2>
+          ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
+        </div>
 
-      <div class="customize-layout">
-        <div class="customize-col-left">
-          <section class="pixel-panel pixel-panel--green creator-stage customize-stage-card">
-            <div class="pixel-avatar-frame creator-preview-box" style="${glowStyle}">
-              <div class="creator-spotlight-beam" aria-hidden="true"></div>
-              <div
-                id="creatorSpriteHost"
-                class="pixelated creator-sprite-host"
-                aria-label="Live 24x32 pixel avatar preview"
-              >
-                ${PlayerSprite({
-                  ...draft,
-                  tracksuitColor: draft.bodyColor,
-                  playerNumber: draft.number,
-                  direction: facing,
-                  state: previewMode === 'walk' ? 'running' : 'idle',
-                  frame: Math.max(0, lastFrameIndex),
-                  size: 120,
-                })}
+        <div class="customize-layout">
+          <div class="customize-col-left">
+            <section class="pixel-panel pixel-panel--green creator-stage customize-stage-card">
+              <div class="pixel-avatar-frame creator-preview-box" style="${glowStyle}">
+                <div class="creator-spotlight-beam" aria-hidden="true"></div>
+                <div
+                  id="creatorSpriteHost"
+                  class="pixelated creator-sprite-host"
+                  aria-label="Live 24x32 pixel avatar preview"
+                >
+                  ${PlayerSprite({
+                    ...draft,
+                    tracksuitColor: draft.bodyColor,
+                    playerNumber: draft.number,
+                    direction: facing,
+                    state: previewMode === 'walk' ? 'running' : 'idle',
+                    frame: Math.max(0, lastFrameIndex),
+                    size: 120,
+                  })}
+                </div>
+                ${renderPedestalSvg(setGlow || '#00B86B')}
               </div>
-              ${renderPedestalSvg(setGlow || '#00B86B')}
-            </div>
-            <div class="creator-meta">
-              <div class="mono" id="creatorNumberLabel" style="font-size:11px;font-weight:700;color:#FFB800;text-shadow:1px 1px 0 #000;">
-                PLAYER #${formatPlayerNumber(draft.number, draft.numberCode)}
+              <div class="creator-meta">
+                <div class="mono creator-num-title" id="creatorNumberLabel">
+                  PLAYER #${formatPlayerNumber(draft.number, draft.numberCode)}
+                </div>
+                <div class="facing-row">
+                  ${FACING_DIRECTIONS.map((dir) => {
+                    const arrows = { down: 'D', up: 'U', left: 'L', right: 'R' };
+                    const glyphs = { down: '▼', up: '▲', left: '◀', right: '▶' };
+                    return `<button type="button" class="facing-btn ${
+                      facing === dir ? 'is-active' : ''
+                    }" data-facing="${dir}" aria-label="Face ${arrows[dir]}">${glyphs[dir]}</button>`;
+                  }).join('')}
+                </div>
+                <div class="preview-mode-row">
+                  <button type="button" class="chip-btn ${previewMode === 'idle' ? 'is-selected' : ''}" data-preview-mode="idle">IDLE</button>
+                  <button type="button" class="chip-btn ${previewMode === 'walk' ? 'is-selected' : ''}" data-preview-mode="walk">WALK</button>
+                </div>
+                <div class="mono creator-trail-meta">
+                  24×32 16-BIT · TRAIL <span style="color:${draft.trail};">■</span>
+                </div>
               </div>
-              <div class="facing-row">
-                ${FACING_DIRECTIONS.map((dir) => {
-                  const arrows = { down: 'D', up: 'U', left: 'L', right: 'R' };
-                  const glyphs = { down: '▼', up: '▲', left: '◀', right: '▶' };
-                  return `<button type="button" class="facing-btn ${
-                    facing === dir ? 'is-active' : ''
-                  }" data-facing="${dir}" aria-label="Face ${arrows[dir]}">${glyphs[dir]}</button>`;
+            </section>
+          </div>
+
+          <div class="creator-sections customize-col-right">
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('shirt', '#36E299', 14)}<span>TRACKSUIT COLOR</span></span>
+                <span class="section-value">${draft.bodyColor}</span>
+              </div>
+              <div class="swatch-grid">
+                ${PALETTE.bodyColors
+                  .map((sw) => {
+                    const locked = !isOwnedSlot('bodyColor', sw.hex);
+                    const selected = draft.bodyColor.toUpperCase() === sw.hex.toUpperCase();
+                    const ink = sw.hex === '#FFFFFF' || sw.hex === '#FFB800' ? '#0B0E14' : '#FFFFFF';
+                    return `<button type="button" class="swatch-btn ${
+                      selected ? 'is-selected' : ''
+                    } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:${ink}" data-slot="bodyColor" data-val="${sw.hex}" title="${sw.label}">${
+                      locked
+                        ? renderPixelIcon('lock', '#FFB800', 14)
+                        : selected
+                        ? renderPixelIcon('check', ink, 14)
+                        : ''
+                    }</button>`;
+                  })
+                  .join('')}
+              </div>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('tag', '#FFE066', 14)}<span>SKIN &amp; NUMBER ${Inventory.isCustomRangeUnlocked() ? '(1–999)' : '(1–99)'}</span></span>
+                <span class="section-value">#${formatPlayerNumber(draft.number, draft.numberCode)}</span>
+              </div>
+              <div class="swatch-grid" style="margin-bottom:10px;">
+                ${PALETTE.skinTones
+                  .map((sw) => {
+                    const selected = draft.skinTone.toUpperCase() === sw.hex.toUpperCase();
+                    return `<button type="button" class="swatch-btn ${
+                      selected ? 'is-selected' : ''
+                    }" style="background:${sw.hex};color:#0B0E14" data-slot="skinTone" data-val="${
+                      sw.hex
+                    }" title="${sw.label}">${selected ? renderPixelIcon('check', '#0B0E14', 14) : ''}</button>`;
+                  })
+                  .join('')}
+              </div>
+              <div class="number-row">
+                <input type="range" min="1" max="${Inventory.isCustomRangeUnlocked() ? 999 : 99}" value="${Math.min(draft.number, Inventory.isCustomRangeUnlocked() ? 999 : 99)}" id="numRange" class="number-slider" />
+                <input type="number" min="1" max="${Inventory.isCustomRangeUnlocked() ? 999 : 99}" value="${draft.number}" id="numInput" class="number-input" />
+              </div>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('sparkle', '#FF70A5', 14)}<span>HAIR STYLE &amp; COLOR</span></span>
+                <span class="section-value">${draft.hairStyle}</span>
+              </div>
+              <div class="chip-grid" style="margin-bottom:10px;">
+                ${HAIR_STYLES.map(
+                  (hs) =>
+                    `<button type="button" class="chip-btn ${
+                      draft.hairStyle === hs ? 'is-selected' : ''
+                    }" data-slot="hairStyle" data-val="${hs}">${hs}</button>`
+                ).join('')}
+              </div>
+              <div class="swatch-grid" style="grid-template-columns:repeat(6,1fr);">
+                ${PALETTE.hairColors
+                  .map((sw) => {
+                    const selected = draft.hairColor.toUpperCase() === sw.hex.toUpperCase();
+                    return `<button type="button" class="swatch-btn ${
+                      selected ? 'is-selected' : ''
+                    }" style="background:${sw.hex};color:#FFFFFF" data-slot="hairColor" data-val="${
+                      sw.hex
+                    }" title="${sw.label}">${selected ? renderPixelIcon('check', '#FFFFFF', 14) : ''}</button>`;
+                  })
+                  .join('')}
+              </div>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('mask', '#FF2D7A', 14)}<span>MASK (FACE/△/○/□)</span></span>
+                <span class="section-value">${draft.mask || 'FACE'}</span>
+              </div>
+              <div class="chip-grid" style="grid-template-columns:repeat(4,1fr);">
+                ${MASK_TYPES.map((m) => {
+                  const label = m === null ? 'FACE' : m === 'triangle' ? '△' : m === 'circle' ? '○' : '□';
+                  const val = m === null ? 'null' : m;
+                  const locked = m !== null && !isOwnedSlot('mask', m);
+                  return `<button type="button" class="chip-btn ${
+                    draft.mask === m ? 'is-selected' : ''
+                  } ${locked ? 'is-locked' : ''}" data-slot="mask" data-val="${val}">${
+                    locked ? `${renderPixelIcon('lock', '#FFB800', 12)}<span>${label}</span>` : label
+                  }</button>`;
                 }).join('')}
-                <button type="button" class="chip-btn ${previewMode === 'idle' ? 'is-selected' : ''}" data-preview-mode="idle" style="padding:4px 6px;font-size:7px;">IDLE</button>
-                <button type="button" class="chip-btn ${previewMode === 'walk' ? 'is-selected' : ''}" data-preview-mode="walk" style="padding:4px 6px;font-size:7px;">WALK</button>
               </div>
-              <div class="mono" style="font-size:8px;color:var(--text-muted);">
-                24X32 16-BIT · TRAIL <span style="color:${draft.trail};">■</span>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('crown', '#FFB800', 14)}<span>ACCESSORY</span></span>
+                <span class="section-value">${draft.accessory}</span>
               </div>
-            </div>
-          </section>
+              <div class="chip-grid">
+                ${ACCESSORY_TYPES.map((acc) => {
+                  const locked = !isOwnedSlot('accessory', acc);
+                  return `<button type="button" class="chip-btn ${
+                    draft.accessory === acc ? 'is-selected' : ''
+                  } ${locked ? 'is-locked' : ''}" data-slot="accessory" data-val="${acc}">${
+                    locked ? `${renderPixelIcon('lock', '#FFB800', 12)}<span>${acc}</span>` : acc
+                  }</button>`;
+                }).join('')}
+              </div>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('palette', '#00E5FF', 14)}<span>JACKET</span></span>
+                <span class="section-value">${draft.jacket || 'none'}</span>
+              </div>
+              <div class="chip-grid" style="grid-template-columns:repeat(3,1fr);">
+                ${JACKET_TYPES.map((jk) => {
+                  const selected = (draft.jacket || 'none') === jk;
+                  const label = jk === 'gold_trim' ? 'gold trim' : jk;
+                  return `<button type="button" class="chip-btn ${
+                    selected ? 'is-selected' : ''
+                  }" data-slot="jacket" data-val="${jk}">${label}</button>`;
+                }).join('')}
+              </div>
+            </section>
+
+            <section class="pixel-panel customize-card">
+              <div class="section-label">
+                <span class="section-label-title">${renderPixelIcon('trail', '#00E5FF', 14)}<span>SHOES &amp; TRAIL</span></span>
+              </div>
+              <div class="mono" style="font-size:9px;font-weight:700;color:#9FB0D4;margin-bottom:6px;">SHOES</div>
+              <div class="swatch-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:10px;">
+                ${PALETTE.shoes
+                  .map((sw) => {
+                    const locked = !Economy.isCosmeticUnlocked('shoes', sw.hex);
+                    const selected = draft.shoes.toUpperCase() === sw.hex.toUpperCase();
+                    const ink = sw.hex === '#FFFFFF' || sw.hex === '#FFB800' ? '#0B0E14' : '#FFFFFF';
+                    return `<button type="button" class="swatch-btn ${
+                      selected ? 'is-selected' : ''
+                    } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:${ink}" data-slot="shoes" data-val="${sw.hex}">${
+                      locked
+                        ? renderPixelIcon('lock', '#FFB800', 14)
+                        : selected
+                        ? renderPixelIcon('check', ink, 14)
+                        : ''
+                    }</button>`;
+                  })
+                  .join('')}
+              </div>
+              <div class="mono" style="font-size:9px;font-weight:700;color:#9FB0D4;margin-bottom:6px;">TRAIL GLOW</div>
+              <div class="swatch-grid" style="grid-template-columns:repeat(6,1fr);">
+                ${PALETTE.trails
+                  .map((sw) => {
+                    const locked = !isOwnedSlot('trail', sw.hex);
+                    const selected = draft.trail.toUpperCase() === sw.hex.toUpperCase();
+                    return `<button type="button" class="swatch-btn ${
+                      selected ? 'is-selected' : ''
+                    } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:#0B0E14" data-slot="trail" data-val="${
+                      sw.hex
+                    }">${
+                      locked
+                        ? renderPixelIcon('lock', '#FFB800', 14)
+                        : selected
+                        ? renderPixelIcon('check', '#0B0E14', 14)
+                        : ''
+                    }</button>`;
+                  })
+                  .join('')}
+              </div>
+            </section>
+          </div>
         </div>
 
-        <div class="creator-sections customize-col-right">
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>TRACKSUIT COLOR</span>
-            <span class="section-value">${draft.bodyColor}</span>
-          </div>
-          <div class="swatch-grid">
-            ${PALETTE.bodyColors
-              .map((sw) => {
-                const locked = !isOwnedSlot('bodyColor', sw.hex);
-                const selected = draft.bodyColor.toUpperCase() === sw.hex.toUpperCase();
-                const ink = sw.hex === '#FFFFFF' || sw.hex === '#FFB800' ? '#0B0E14' : '#FFFFFF';
-                return `<button type="button" class="swatch-btn ${
-                  selected ? 'is-selected' : ''
-                } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:${ink}" data-slot="bodyColor" data-val="${sw.hex}" title="${sw.label}">${
-                  locked
-                    ? renderPixelIcon('lock', '#FFB800', 14)
-                    : selected
-                    ? renderPixelIcon('check', ink, 14)
-                    : ''
-                }</button>`;
-              })
-              .join('')}
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>SKIN & NUMBER ${Inventory.isCustomRangeUnlocked() ? '(1–999)' : '(1–99 FREE)'}</span>
-            <span class="section-value">#${formatPlayerNumber(draft.number, draft.numberCode)}</span>
-          </div>
-          <div class="swatch-grid" style="margin-bottom:8px;">
-            ${PALETTE.skinTones
-              .map((sw) => {
-                const selected = draft.skinTone.toUpperCase() === sw.hex.toUpperCase();
-                return `<button type="button" class="swatch-btn ${
-                  selected ? 'is-selected' : ''
-                }" style="background:${sw.hex};color:#0B0E14" data-slot="skinTone" data-val="${
-                  sw.hex
-                }" title="${sw.label}">${selected ? renderPixelIcon('check', '#0B0E14', 14) : ''}</button>`;
-              })
-              .join('')}
-          </div>
-          <div class="number-row">
-            <input type="range" min="1" max="${Inventory.isCustomRangeUnlocked() ? 999 : 99}" value="${Math.min(draft.number, Inventory.isCustomRangeUnlocked() ? 999 : 99)}" id="numRange" class="number-slider" />
-            <input type="number" min="1" max="${Inventory.isCustomRangeUnlocked() ? 999 : 99}" value="${draft.number}" id="numInput" class="number-input" />
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>HAIR STYLE & COLOR</span>
-            <span class="section-value">${draft.hairStyle}</span>
-          </div>
-          <div class="chip-grid" style="margin-bottom:8px;">
-            ${HAIR_STYLES.map(
-              (hs) =>
-                `<button type="button" class="chip-btn ${
-                  draft.hairStyle === hs ? 'is-selected' : ''
-                }" data-slot="hairStyle" data-val="${hs}">${hs}</button>`
-            ).join('')}
-          </div>
-          <div class="swatch-grid" style="grid-template-columns:repeat(6,1fr);">
-            ${PALETTE.hairColors
-              .map((sw) => {
-                const selected = draft.hairColor.toUpperCase() === sw.hex.toUpperCase();
-                return `<button type="button" class="swatch-btn ${
-                  selected ? 'is-selected' : ''
-                }" style="background:${sw.hex};color:#FFFFFF" data-slot="hairColor" data-val="${
-                  sw.hex
-                }" title="${sw.label}">${selected ? renderPixelIcon('check', '#FFFFFF', 14) : ''}</button>`;
-              })
-              .join('')}
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>MASK (FACE/△/○/□)</span>
-            <span class="section-value">${draft.mask || 'FACE'}</span>
-          </div>
-          <div class="chip-grid" style="grid-template-columns:repeat(4,1fr);">
-            ${MASK_TYPES.map((m) => {
-              const label = m === null ? 'FACE' : m === 'triangle' ? '△' : m === 'circle' ? '○' : '□';
-              const val = m === null ? 'null' : m;
-              const locked = m !== null && !isOwnedSlot('mask', m);
-              return `<button type="button" class="chip-btn ${
-                draft.mask === m ? 'is-selected' : ''
-              } ${locked ? 'is-locked' : ''}" data-slot="mask" data-val="${val}">${
-                locked ? `${renderPixelIcon('lock', '#FFB800', 12)}<span>${label}</span>` : label
-              }</button>`;
-            }).join('')}
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>ACCESSORY</span>
-            <span class="section-value">${draft.accessory}</span>
-          </div>
-          <div class="chip-grid">
-            ${ACCESSORY_TYPES.map((acc) => {
-              const locked = !isOwnedSlot('accessory', acc);
-              return `<button type="button" class="chip-btn ${
-                draft.accessory === acc ? 'is-selected' : ''
-              } ${locked ? 'is-locked' : ''}" data-slot="accessory" data-val="${acc}">${
-                locked ? `${renderPixelIcon('lock', '#FFB800', 12)}<span>${acc}</span>` : acc
-              }</button>`;
-            }).join('')}
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>JACKET</span>
-            <span class="section-value">${draft.jacket || 'none'}</span>
-          </div>
-          <div class="chip-grid" style="grid-template-columns:repeat(3,1fr);">
-            ${JACKET_TYPES.map((jk) => {
-              const selected = (draft.jacket || 'none') === jk;
-              const label = jk === 'gold_trim' ? 'gold trim' : jk;
-              return `<button type="button" class="chip-btn ${
-                selected ? 'is-selected' : ''
-              }" data-slot="jacket" data-val="${jk}">${label}</button>`;
-            }).join('')}
-          </div>
-        </section>
-
-        <section class="pixel-panel customize-card">
-          <div class="section-label">
-            <span>SHOES & TRAIL</span>
-          </div>
-          <div class="swatch-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:8px;">
-            ${PALETTE.shoes
-              .map((sw) => {
-                const locked = !Economy.isCosmeticUnlocked('shoes', sw.hex);
-                const selected = draft.shoes.toUpperCase() === sw.hex.toUpperCase();
-                const ink = sw.hex === '#FFFFFF' || sw.hex === '#FFB800' ? '#0B0E14' : '#FFFFFF';
-                return `<button type="button" class="swatch-btn ${
-                  selected ? 'is-selected' : ''
-                } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:${ink}" data-slot="shoes" data-val="${sw.hex}">${
-                  locked
-                    ? renderPixelIcon('lock', '#FFB800', 14)
-                    : selected
-                    ? renderPixelIcon('check', ink, 14)
-                    : ''
-                }</button>`;
-              })
-              .join('')}
-          </div>
-          <div class="swatch-grid" style="grid-template-columns:repeat(6,1fr);">
-            ${PALETTE.trails
-              .map((sw) => {
-                const locked = !isOwnedSlot('trail', sw.hex);
-                const selected = draft.trail.toUpperCase() === sw.hex.toUpperCase();
-                return `<button type="button" class="swatch-btn ${
-                  selected ? 'is-selected' : ''
-                } ${locked ? 'is-locked' : ''}" style="background:${sw.hex};color:#0B0E14" data-slot="trail" data-val="${
-                  sw.hex
-                }">${
-                  locked
-                    ? renderPixelIcon('lock', '#FFB800', 14)
-                    : selected
-                    ? renderPixelIcon('check', '#0B0E14', 14)
-                    : ''
-                }</button>`;
-              })
-              .join('')}
-          </div>
-        </section>
+        <div class="creator-footer">
+          <button type="button" class="px-btn" id="btnRandom" data-testid="custom-random-btn">
+            ${renderPixelIcon('dice', '#FFFFFF', 14)}
+            <span>RAND</span>
+          </button>
+          <button type="button" class="px-btn px-btn--green" id="btnSave" data-testid="custom-save-btn">
+            ${renderPixelIcon('save', '#FFFFFF', 14)}
+            <span>SAVE</span>
+          </button>
+          <button type="button" class="px-btn px-btn--gold" id="btnExport" data-testid="custom-export-btn">
+            ${renderPixelIcon('download', '#0B0E14', 14)}
+            <span>PNG</span>
+          </button>
         </div>
-      </div>
-
-      <div class="creator-footer">
-        <button type="button" class="px-btn" id="btnRandom" data-testid="custom-random-btn">
-          ${renderPixelIcon('dice', '#FFFFFF', 14)}
-          <span>RAND</span>
-        </button>
-        <button type="button" class="px-btn px-btn--green" id="btnSave" data-testid="custom-save-btn">
-          ${renderPixelIcon('save', '#FFFFFF', 14)}
-          <span>SAVE</span>
-        </button>
-        <button type="button" class="px-btn px-btn--gold" id="btnExport" data-testid="custom-export-btn">
-          ${renderPixelIcon('download', '#0B0E14', 14)}
-          <span>PNG</span>
-        </button>
       </div>
     `;
 

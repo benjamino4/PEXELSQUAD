@@ -20,6 +20,7 @@ import {
 import { Economy } from '../state/Economy.js';
 import { GameState } from '../state/GameState.js';
 import { Inventory } from '../state/Inventory.js';
+import { PerfConfig } from '../state/PerfConfig.js';
 import { ShopState } from '../state/ShopState.js';
 import { getJson, setJson } from '../state/Storage.js';
 import { TelegramBridge } from '../telegram/TelegramBridge.js';
@@ -236,6 +237,7 @@ export function HomeScreen(container, nav) {
   let idleTimerId = null;
   let reactionTimerId = null;
   let stopStarterTimer = null;
+  let unsubPerf = null;
   let currentSlotIdx = 0;
   let idleFrame = 0;
   let isReacting = false;
@@ -382,6 +384,18 @@ export function HomeScreen(container, nav) {
 
               <button
                 type="button"
+                class="px-btn"
+                id="btnPerfToggle"
+                data-testid="perf-toggle-btn"
+                title="Performance Mode: Auto / Lite (2GB RAM) / High"
+                aria-label="Toggle performance mode"
+                style="min-height:30px;padding:2px 6px;font-size:8px;letter-spacing:0.04em;background:${PerfConfig.isLiteMode() ? '#2B1B0E' : '#121826'};color:${PerfConfig.isLiteMode() ? '#FFE066' : '#5AF0AE'};border:2px solid #000;"
+              >
+                <span id="perfToggleLabel">${PerfConfig.getLabel()}</span>
+              </button>
+
+              <button
+                type="button"
                 class="hub-profile-btn"
                 id="btnProfile"
                 data-testid="profile-nav-btn"
@@ -410,7 +424,18 @@ export function HomeScreen(container, nav) {
                         : r.round === currentRound
                         ? 'is-current'
                         : '';
-                    const iconName = r.gameId === 'red_light' ? 'doll' : 'rhythm';
+                    const iconName =
+                      r.gameId === 'red_light'
+                        ? 'doll'
+                        : r.gameId === 'dalgona'
+                        ? 'star'
+                        : r.gameId === 'glass_bridge'
+                        ? 'shield'
+                        : r.gameId === 'lights_out'
+                        ? 'eye'
+                        : r.gameId === 'squid_arena'
+                        ? 'crown'
+                        : 'rhythm';
                     const iconColor =
                       r.round === currentRound
                         ? '#0B0E14'
@@ -536,15 +561,28 @@ export function HomeScreen(container, nav) {
 
               <!-- PRIMARY ACTION ZONE (LOWER-MIDDLE) -->
               <section class="hub-cta-zone" aria-label="Play Actions">
-                <button
-                  type="button"
-                  class="hub-tourney-btn"
-                  id="btnTournaments"
-                  data-testid="tournaments-nav-btn"
-                >
-                  ${renderPixelIcon('trophy', '#0B0E14', 18)}
-                  <span>TOURNAMENTS (${openTourneys} LIVE)</span>
-                </button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;">
+                  <button
+                    type="button"
+                    class="hub-tourney-btn"
+                    id="btnTournaments"
+                    data-testid="tournaments-nav-btn"
+                    style="font-size:clamp(8px,2.2vw,10px);padding:8px 8px;"
+                  >
+                    ${renderPixelIcon('trophy', '#0B0E14', 16)}
+                    <span>TOURNEYS (${openTourneys})</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="px-btn px-btn--cyan"
+                    id="btnPracticeModes"
+                    data-testid="practice-modes-btn"
+                    style="min-height:46px;font-family:var(--font-display);font-size:clamp(8px,2.2vw,10px);padding:8px 8px;"
+                  >
+                    ${renderPixelIcon('target', '#0B0E14', 16)}
+                    <span>PRACTICE</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -770,6 +808,123 @@ export function HomeScreen(container, nav) {
         TelegramBridge.haptic('light');
         nav.go('tournaments');
       };
+      container.querySelector('#btnPracticeModes').onclick = () => {
+        TelegramBridge.haptic('light');
+        const modalRoot = document.getElementById('modal-root');
+        if (!modalRoot) return;
+        const modes = [
+          {
+            id: 'red_light',
+            round: 1,
+            name: 'Red Light / Green Light',
+            sub: 'R1 · STOP ON RED OR GET ELIMINATED',
+            diff: 'HARD',
+            color: '#00B86B',
+            icon: 'doll',
+            durationSec: 30,
+          },
+          {
+            id: 'dalgona',
+            round: 2,
+            name: 'Dalgona Honeycomb',
+            sub: 'R2 · NEEDLE HEAT · TREMOR · GUARD SHADOW',
+            diff: 'EXTREME',
+            color: '#FFB800',
+            icon: 'star',
+            durationSec: 45,
+          },
+          {
+            id: 'lights_out',
+            round: 3,
+            name: 'Lights Out: Midnight Dormitory',
+            sub: 'R3 · 01:30 PRACTICE · MIDNIGHT DECREES',
+            diff: 'EXTREME',
+            color: '#FF2A4B',
+            icon: 'eye',
+            durationSec: 90,
+          },
+          {
+            id: 'glass_bridge',
+            round: 4,
+            name: 'Glass Stepping Stones',
+            sub: 'R4 · 12 STEPS · LIGHTS-OUT MEMORY',
+            diff: 'BRUTAL',
+            color: '#00E5FF',
+            icon: 'shield',
+            durationSec: 55,
+          },
+          {
+            id: 'squid_arena',
+            round: 5,
+            name: 'The Royal Betrayal: Apex Court',
+            sub: 'FINALE · GAMBITS · 2D PHYSICS · LIGHTNING CAGE',
+            diff: 'FINAL',
+            color: '#FFB800',
+            icon: 'crown',
+            durationSec: 75,
+          },
+        ];
+        modalRoot.hidden = false;
+        modalRoot.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-card pixel-panel pixel-panel--cyan" role="dialog" aria-modal="true" data-testid="practice-modal" style="max-width:420px;width:100%;">
+              <div class="pixel-panel-header pixel-panel-header--cyan">
+                ${renderPixelIcon('target', '#0B0E14', 14)}
+                <span>PRACTICE MODE SELECT</span>
+                <button type="button" class="px-btn-inline-x" id="btnClosePractice" aria-label="Close">
+                  ${renderPixelIcon('cross', '#0B0E14', 12)}
+                </button>
+              </div>
+              <div class="mono" style="font-size:10px;color:#9FB0D4;margin-bottom:10px;">
+                TRAIN FREE BEFORE RISKING STARS IN TOURNAMENTS
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                ${modes
+                  .map(
+                    (m) => `
+                  <button type="button" class="practice-mode-card" data-practice-game="${m.id}" data-testid="practice-${m.id}" style="border-color:#000;box-shadow:inset 0 0 0 2px ${m.color}, 4px 4px 0 #000;">
+                    <div class="practice-mode-icon" style="border-color:${m.color};">
+                      ${renderPixelIcon(m.icon, m.color, 20)}
+                    </div>
+                    <div style="flex:1;text-align:left;min-width:0;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <span style="font-family:var(--font-display);font-size:9px;color:#FFFFFF;">${m.name.toUpperCase()}</span>
+                        <span class="mono" style="font-size:8px;font-weight:700;padding:2px 5px;background:${m.color};color:#0B0E14;border:1px solid #000;">${m.diff}</span>
+                      </div>
+                      <div class="mono" style="font-size:9px;color:#9FB0D4;margin-top:4px;">${m.sub}</div>
+                    </div>
+                  </button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        const closePractice = () => {
+          modalRoot.hidden = true;
+          modalRoot.innerHTML = '';
+        };
+        modalRoot.querySelector('#btnClosePractice').onclick = closePractice;
+        modalRoot.querySelectorAll('[data-practice-game]').forEach((btn) => {
+          btn.onclick = () => {
+            const pick = modes.find((m) => m.id === btn.dataset.practiceGame);
+            closePractice();
+            if (!pick) return;
+            TelegramBridge.haptic('medium');
+            nav.go('arena', {
+              roundSpec: {
+                round: pick.round,
+                totalRounds: 3,
+                gameId: pick.id,
+                name: pick.name,
+                subtitle: `Practice · ${pick.diff}`,
+                durationSec: pick.durationSec,
+                practice: true,
+              },
+            });
+          };
+        });
+      };
       container.querySelector('#btnCustomize').onclick = () => nav.go('customize');
       container.querySelector('#btnShop').onclick = () => nav.go('shop');
       container.querySelector('#btnInventory').onclick = () => nav.go('inventory');
@@ -780,6 +935,26 @@ export function HomeScreen(container, nav) {
 
       const adminBtn = container.querySelector('#btnAdminHidden');
       if (adminBtn) adminBtn.onclick = () => nav.go('admin');
+
+      const perfBtn = container.querySelector('#btnPerfToggle');
+      const perfLabel = container.querySelector('#perfToggleLabel');
+      const syncPerfBtn = () => {
+        if (perfLabel) perfLabel.textContent = PerfConfig.getLabel();
+        if (perfBtn) {
+          perfBtn.style.background = PerfConfig.isLiteMode() ? '#2B1B0E' : '#121826';
+          perfBtn.style.color = PerfConfig.isLiteMode() ? '#FFE066' : '#5AF0AE';
+        }
+      };
+      if (perfBtn) {
+        perfBtn.onclick = () => {
+          TelegramBridge.haptic('light');
+          const next = PerfConfig.cycleMode();
+          syncPerfBtn();
+          showToast(`PERF: ${next}${next === 'AUTO' ? ` (${PerfConfig.getEffectiveQuality()})` : ''}`, 'info');
+        };
+      }
+      if (unsubPerf) unsubPerf();
+      unsubPerf = PerfConfig.subscribe(syncPerfBtn);
 
       container.querySelectorAll('.hub-event-row[data-tourney-id]').forEach((row) => {
         row.onclick = () => {
@@ -796,6 +971,7 @@ export function HomeScreen(container, nav) {
       if (idleTimerId) { clearInterval(idleTimerId); idleTimerId = null; }
       if (reactionTimerId) { clearTimeout(reactionTimerId); reactionTimerId = null; }
       if (stopStarterTimer) { stopStarterTimer(); stopStarterTimer = null; }
+      if (unsubPerf) { unsubPerf(); unsubPerf = null; }
     },
   };
 }

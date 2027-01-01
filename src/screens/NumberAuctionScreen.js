@@ -143,39 +143,47 @@ export function NumberAuctionScreen(container, nav) {
 
     return `
       <article class="auction-card auction-card--${a.tier}" data-testid="auction-card-${a.code}">
-        <div class="auction-card-top">
-          <div class="auction-plate">#${a.code}</div>
-          <div class="auction-info">
-            <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-              <span class="auction-tier-badge">${a.tier}</span>
-              ${a.extended ? `<span class="auction-extended-badge">EXTENDED</span>` : ''}
-              ${ownerRec?.forSale ? `<span class="auction-forsale-badge">FOR SALE</span>` : ''}
-              ${isLeader ? `<span class="auction-forsale-badge" style="background:#FFB800;">LEADING</span>` : ''}
-            </div>
-            <div class="muted" style="font-size:7px;line-height:1.4;">${a.note || ''}</div>
-            <div style="font-size:7px;color:#00E5FF;" data-countdown="${a.id}" data-target="${a.status === 'UPCOMING' ? a.startsAt : a.endsAt}" data-prefix="${a.status === 'UPCOMING' ? 'STARTS ' : 'ENDS '}">
-              ${a.status === 'ENDED' ? (a.winnerName ? `WON BY ${a.winnerName}` : 'UNSOLD · RELIST 7D') : a.status === 'CANCELLED' ? 'CANCELLED' : `${a.status === 'UPCOMING' ? 'STARTS ' : 'ENDS '}${formatCountdown(countdownMs)}`}
-            </div>
+        <div class="auction-card-header">
+          <div class="auction-badges-row">
+            <span class="auction-tier-badge">${a.tier}</span>
+            ${a.extended ? `<span class="auction-extended-badge">EXTENDED</span>` : ''}
+            ${ownerRec?.forSale ? `<span class="auction-forsale-badge">FOR SALE</span>` : ''}
+            ${isLeader ? `<span class="auction-forsale-badge" style="background:#FFB800;">LEADING</span>` : ''}
           </div>
+          <button type="button" class="auction-watch-btn ${isWatching ? 'is-active' : ''}" data-action="watch" data-id="${a.id}" aria-label="Watch auction">
+            ${isWatching ? '★' : '☆'}
+          </button>
         </div>
-        <div class="auction-stats-row">
-          <span>${a.currentBidStars > 0 ? 'CURRENT BID' : 'MIN RESERVE'}</span>
-          <span style="color:#FFB800;font-family:var(--font-display);">
-            ${a.currentBidStars > 0 ? a.currentBidStars : a.minBidStars}⭐
+
+        <div class="auction-patch-wrap">
+          <div class="auction-plate">#${a.code}</div>
+        </div>
+
+        <div class="auction-meta-line">
+          <span class="auction-note">${a.note || 'PERMANENT PLATE'}</span>
+          <span class="auction-clock" data-countdown="${a.id}" data-target="${a.status === 'UPCOMING' ? a.startsAt : a.endsAt}" data-prefix="${a.status === 'UPCOMING' ? '' : ''}">
+            ${renderPixelIcon('clock', '#00E5FF', 10)}
+            <span>${a.status === 'ENDED' ? (a.winnerName ? `WON: ${a.winnerName}` : 'UNSOLD') : a.status === 'CANCELLED' ? 'CANCELLED' : formatCountdown(countdownMs)}</span>
           </span>
         </div>
+
+        <div class="auction-stats-row">
+          <span>${a.currentBidStars > 0 ? 'CURRENT BID' : 'MIN RESERVE'}</span>
+          <span class="auction-bid-val">
+            ${renderPixelIcon('star', '#FFB800', 12)}
+            ${a.currentBidStars > 0 ? a.currentBidStars : a.minBidStars}
+          </span>
+        </div>
+
         ${
           a.status === 'LIVE'
             ? `
           <div class="auction-btn-row">
             <button type="button" class="px-btn px-btn--gold" data-action="bid" data-id="${a.id}" data-testid="bid-btn-${a.code}">
-              BID ${AuctionManager.getMinNextBid(a)}⭐
+              BID ${AuctionManager.getMinNextBid(a)}
             </button>
             <button type="button" class="px-btn px-btn--pink" data-action="buynow" data-id="${a.id}">
-              BUY ${a.buyNowStars}⭐
-            </button>
-            <button type="button" class="px-btn ${isWatching ? 'px-btn--green' : ''}" data-action="watch" data-id="${a.id}" aria-label="Watch auction">
-              ${isWatching ? '★' : '☆'}
+              BUY NOW ${a.buyNowStars}
             </button>
           </div>`
             : `
@@ -191,8 +199,8 @@ export function NumberAuctionScreen(container, nav) {
     const owned = NumberOwnership.getNumbersOwnedBy(userId);
     if (owned.length === 0) {
       return `
-        <div class="pixel-panel" style="text-align:center;padding:16px;">
-          <div class="muted" style="font-size:8px;line-height:1.6;">
+        <div class="pixel-panel" style="grid-column:1 / -1;text-align:center;padding:20px;">
+          <div class="mono" style="font-size:11px;color:#8F9BBF;line-height:1.6;">
             YOU DO NOT OWN ANY PERMANENT NUMBERS YET.<br/>WIN AN AUCTION OR USE BUY NOW!
           </div>
         </div>
@@ -202,19 +210,22 @@ export function NumberAuctionScreen(container, nav) {
       .map(
         (rec) => `
       <article class="auction-card auction-card--${rec.tier}">
-        <div class="auction-card-top">
-          <div class="auction-plate">#${rec.code}</div>
-          <div class="auction-info">
-            <div style="display:flex;gap:4px;align-items:center;">
-              <span class="auction-tier-badge">${rec.tier}</span>
-              ${rec.forSale ? `<span class="auction-forsale-badge">FOR SALE</span>` : ''}
-            </div>
-            <div style="font-size:7px;color:#00B86B;">OWNED PERMANENTLY</div>
-            <div class="muted" style="font-size:7px;">PAID: ${rec.paidStars}⭐</div>
+        <div class="auction-card-header">
+          <div class="auction-badges-row">
+            <span class="auction-tier-badge">${rec.tier}</span>
+            ${rec.forSale ? `<span class="auction-forsale-badge">FOR SALE</span>` : ''}
           </div>
+          <span class="mono" style="font-size:9px;font-weight:700;color:#00E887;">OWNED</span>
         </div>
-        <button type="button" class="px-btn ${rec.forSale ? '' : 'px-btn--green'} px-btn--full" data-action="toggle-sale" data-code="${rec.code}">
-          ${rec.forSale ? 'REMOVE FOR SALE TAG' : 'TAG AS FOR SALE'}
+        <div class="auction-patch-wrap">
+          <div class="auction-plate">#${rec.code}</div>
+        </div>
+        <div class="auction-stats-row">
+          <span>PAID</span>
+          <span class="auction-bid-val">${renderPixelIcon('star', '#FFB800', 12)}${rec.paidStars}</span>
+        </div>
+        <button type="button" class="px-btn ${rec.forSale ? '' : 'px-btn--green'} px-btn--full" data-action="toggle-sale" data-code="${rec.code}" style="font-size:10px;">
+          ${rec.forSale ? 'REMOVE FOR SALE' : 'TAG FOR SALE'}
         </button>
       </article>`
       )
@@ -236,46 +247,49 @@ export function NumberAuctionScreen(container, nav) {
     }
 
     container.innerHTML = `
-      <div class="topbar">
-        <button type="button" class="px-btn topbar-back" id="btnAucBack">
-          ${renderPixelIcon('back', '#FFFFFF', 14)}
-          <span>HOME</span>
-        </button>
-        <h2 class="topbar-title">AUCTIONS</h2>
-        ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
-      </div>
+      <div class="arcade-container">
+        <div class="topbar">
+          <button type="button" class="px-btn topbar-back" id="btnAucBack">
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HOME</span>
+          </button>
+          <h2 class="topbar-title">AUCTIONS</h2>
+          ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance())}
+        </div>
 
-      ${
-        tonEnabled
-          ? `<div class="wallet-notice" style="margin-bottom:8px;color:#00E5FF;border-color:#00E5FF;">
-               TON HYBRID BRIDGE ENABLED (PREVIEW STUB)
-             </div>`
-          : ''
-      }
-
-      <div class="auction-tabs" role="tablist">
-        ${['LIVE', 'UPCOMING', 'ENDED', 'MY BIDS', 'MY NUMBERS']
-          .map(
-            (tab) => `
-          <button type="button" class="auction-tab ${activeTab === tab ? 'is-active' : ''}" data-tab="${tab}" role="tab" aria-selected="${activeTab === tab}">
-            ${tab}
-          </button>`
-          )
-          .join('')}
-      </div>
-
-      <div class="auction-grid" data-testid="auction-list">
         ${
-          activeTab === 'MY NUMBERS'
-            ? renderMyNumbers()
-            : items.length
-            ? items.map(renderAuctionCard).join('')
-            : `<div class="pixel-panel" style="text-align:center;padding:16px;"><div class="muted" style="font-size:8px;">NO LOTS IN ${activeTab}</div></div>`
+          tonEnabled
+            ? `<div class="wallet-notice" style="color:#00E5FF;box-shadow:inset 0 0 0 2px #00E5FF, 4px 4px 0 #000;">
+                 ${renderPixelIcon('sparkle', '#00E5FF', 14)}
+                 <span>TON HYBRID BRIDGE ENABLED (PREVIEW STUB)</span>
+               </div>`
+            : ''
         }
-      </div>
 
-      <div style="margin-top:12px;">
-        ${renderFairPlayCard({ compact: true })}
+        <div class="auction-tabs" role="tablist">
+          ${['LIVE', 'UPCOMING', 'ENDED', 'MY BIDS', 'MY NUMBERS']
+            .map(
+              (tab) => `
+            <button type="button" class="auction-tab ${activeTab === tab ? 'is-active' : ''}" data-tab="${tab}" role="tab" aria-selected="${activeTab === tab}">
+              ${tab}
+            </button>`
+            )
+            .join('')}
+        </div>
+
+        <div class="auction-grid" data-testid="auction-list">
+          ${
+            activeTab === 'MY NUMBERS'
+              ? renderMyNumbers()
+              : items.length
+              ? items.map(renderAuctionCard).join('')
+              : `<div class="pixel-panel" style="grid-column:1 / -1;text-align:center;padding:20px;"><div class="mono" style="font-size:11px;color:#8F9BBF;">NO LOTS IN ${activeTab}</div></div>`
+          }
+        </div>
+
+        <div>
+          ${renderFairPlayCard({ compact: true })}
+        </div>
       </div>
     `;
 
@@ -358,9 +372,11 @@ export function NumberAuctionScreen(container, nav) {
         const now = Date.now();
         container.querySelectorAll('[data-countdown]').forEach((el) => {
           const target = Number(el.getAttribute('data-target')) || 0;
-          const prefix = el.getAttribute('data-prefix') || '';
           if (target > 0) {
-            el.textContent = `${prefix}${formatCountdown(target - now)}`;
+            const span = el.querySelector('span');
+            const text = formatCountdown(target - now);
+            if (span) span.textContent = text;
+            else el.textContent = text;
           }
         });
       }, 1000);

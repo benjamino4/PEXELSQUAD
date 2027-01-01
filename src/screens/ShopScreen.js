@@ -46,15 +46,15 @@ import { getRarityClass, renderBannerBar, renderRarityBadge, renderRarityCornerP
 import { showToast } from '../ui/Toast.js';
 
 const SHOP_TABS = [
-  { id: 'featured', label: 'FEATURED' },
-  { id: 'numbers', label: 'NUMBERS' },
-  { id: 'body', label: 'BODIES' },
-  { id: 'mask', label: 'MASKS' },
-  { id: 'accessory', label: 'ACCESSORIES' },
-  { id: 'trail', label: 'TRAILS' },
-  { id: 'emotes', label: 'EMOTES' },
-  { id: 'banner', label: 'BANNERS' },
-  { id: 'bundles', label: 'BUNDLES' },
+  { id: 'featured', label: 'FEATURED', icon: 'sparkle' },
+  { id: 'numbers', label: 'NUMBERS', icon: 'tag' },
+  { id: 'body', label: 'BODIES', icon: 'shirt' },
+  { id: 'mask', label: 'MASKS', icon: 'mask' },
+  { id: 'accessory', label: 'ACCESSORIES', icon: 'crown' },
+  { id: 'trail', label: 'TRAILS', icon: 'trail' },
+  { id: 'emotes', label: 'EMOTES', icon: 'fire' },
+  { id: 'banner', label: 'BANNERS', icon: 'banner' },
+  { id: 'bundles', label: 'BUNDLES', icon: 'bundle' },
 ];
 
 export function ShopScreen(container, nav, params = {}) {
@@ -124,36 +124,37 @@ export function ShopScreen(container, nav, params = {}) {
       <div class="item-tile ${getRarityClass(item.rarity)} ${equipped ? 'is-equipped' : ''}" data-shop-open="${item.id}" data-price-override="${priceOverride ?? ''}" data-testid="buy-${item.id}">
         ${renderRarityCornerPips()}
         <div class="item-tile-top">
-          ${hasDiscount ? `<span class="discount-badge">-${discountPct}%</span>` : `<span class="rarity-pill rarity-pill--${rarity.id}">${rarity.label.slice(0, 4)}</span>`}
+          ${hasDiscount ? `<span class="discount-badge">-${discountPct}%</span>` : `<span class="rarity-pill rarity-pill--${rarity.id}">${rarity.label}</span>`}
           <button type="button" class="item-tile-wish" data-shop-wish="${item.id}" aria-label="Wishlist">
-            ${renderPixelIcon('heart', wishlisted ? '#FF2D7A' : '#2D3A54', 12)}
+            ${renderPixelIcon('heart', wishlisted ? '#FF2D7A' : '#4E5D80', 14)}
           </button>
         </div>
-        <div class="item-tile-preview">
+        <div class="item-tile-preview ${isBanner ? 'item-tile-preview--banner' : ''}">
           ${
             isBanner
               ? renderBannerBar(item, 'PLAYER', 42, { compact: true })
               : isEmote
-              ? `<canvas class="pixelated" width="48" height="48" data-shop-emote="${item.id}"></canvas>`
-              : `<canvas class="pixelated" width="48" height="48" data-shop-cv="${item.id}"></canvas>`
+              ? `<canvas class="pixelated" width="64" height="64" data-shop-emote="${item.id}"></canvas>`
+              : `<canvas class="pixelated" width="64" height="64" data-shop-cv="${item.id}"></canvas>`
           }
-          ${owned ? '' : `<span class="item-tile-lock">${renderPixelIcon('lock', '#FFB800', 10)}</span>`}
+          ${owned ? '' : `<span class="item-tile-lock">${renderPixelIcon('lock', '#FFB800', 12)}</span>`}
         </div>
         <div class="item-tile-name">${item.name}</div>
         <div class="item-tile-foot">
           ${
             equipped
-              ? `<span style="color:#00B86B;">${item.isRangeUnlock ? 'UNLOCKED' : 'EQUIPPED'}</span>`
+              ? `<span class="item-tile-badge item-tile-badge--equipped">${item.isRangeUnlock ? 'UNLOCKED' : 'EQUIPPED'}</span>`
               : owned
-              ? `<span style="color:#3F8EFF;">OWNED</span>`
+              ? `<span class="item-tile-badge item-tile-badge--owned">OWNED</span>`
               : item.eventOnly
-              ? `<span style="color:#9B4DFF;">EVENT ONLY</span>`
+              ? `<span class="item-tile-badge" style="background:#2A164A;color:#D8B4FE;">EVENT ONLY</span>`
               : price === 0
-              ? `<span style="color:#00B86B;">FREE</span>`
-              : `<span style="color:#FFB800;display:inline-flex;align-items:center;gap:2px;">
+              ? `<button type="button" class="px-btn px-btn--green item-tile-buybtn" style="width:100%;">FREE</button>`
+              : `<span style="color:#FFE066;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">
                    ${hasDiscount ? `<span class="price-strike">${item.priceStars}</span>` : ''}
-                   ${renderPixelIcon('star', '#FFB800', 10)}${price}
-                 </span>`
+                   ${renderPixelIcon('star', '#FFB800', 12)}${price}
+                 </span>
+                 <button type="button" class="px-btn px-btn--gold item-tile-buybtn">BUY</button>`
           }
         </div>
       </div>
@@ -169,32 +170,31 @@ export function ShopScreen(container, nav, params = {}) {
       <div class="bundle-card ${getRarityClass(bundle.rarity)}" data-testid="bundle-${bundle.id}${testIdSuffix}">
         ${renderRarityCornerPips()}
         <div class="bundle-head">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${renderRarityBadge(bundle.rarity)}
             <span class="discount-badge">${bundle.discountPct}% OFF</span>
           </div>
-          <span class="mono" style="font-size:7px;color:#FFB800;">${bundle.badge}</span>
+          <span class="mono" style="font-size:10px;font-weight:700;color:#FFE066;">${bundle.badge}</span>
         </div>
-        <div style="font-family:var(--font-display);font-size:10px;color:#FFFFFF;">${bundle.name}</div>
-        <div class="mono" style="font-size:8px;color:#CBD5E1;">${bundle.desc}</div>
+        <div class="bundle-title">${bundle.name}</div>
+        <div class="bundle-desc">${bundle.desc}</div>
         <div class="bundle-items-row">
           ${included.map((it) => `<span class="bundle-chip">${it.name}</span>`).join('')}
-          ${bundle.bonusClick > 0 ? `<span class="bundle-chip" style="color:#00E5FF;">+${bundle.bonusClick} BONUS</span>` : ''}
-          ${bundle.vouchers > 0 ? `<span class="bundle-chip" style="color:#FFB800;">+${bundle.vouchers} VOUCHER</span>` : ''}
+          ${bundle.bonusClick > 0 ? `<span class="bundle-chip" style="color:#00E5FF;">+${bundle.bonusClick} $CLICK</span>` : ''}
+          ${bundle.vouchers > 0 ? `<span class="bundle-chip" style="color:#FFE066;">+${bundle.vouchers} VOUCHER</span>` : ''}
         </div>
         <div class="bundle-foot">
-          <div style="display:inline-flex;align-items:center;gap:6px;">
+          <div style="display:inline-flex;align-items:center;gap:8px;">
             <span class="price-strike">${orig}</span>
-            <span style="display:inline-flex;align-items:center;gap:3px;font-family:var(--font-display);font-size:11px;color:#FFB800;">
-              ${renderPixelIcon('star', '#FFB800', 14)} ${bundle.priceStars}
+            <span class="bundle-price-big">
+              ${renderPixelIcon('star', '#FFB800', 16)} ${bundle.priceStars}
             </span>
           </div>
           <button
             type="button"
-            class="px-btn ${lockedOut ? '' : 'px-btn--gold'}"
+            class="px-btn ${lockedOut ? '' : 'px-btn--gold'} bundle-buy-btn"
             data-buy-bundle="${bundle.id}"
             ${lockedOut ? 'disabled' : ''}
-            style="min-height:44px;padding:6px 12px;"
           >
             ${lockedOut ? 'CLAIMED' : 'BUY PACK'}
           </button>
@@ -212,37 +212,40 @@ export function ShopScreen(container, nav, params = {}) {
     let bodyHtml = '';
     if (activeTab === 'featured') {
       bodyHtml = `
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <span class="mono" style="font-size:9px;font-weight:700;color:#FFFFFF;">DAILY ROTATION</span>
+        <div class="shop-rot-bar">
+          <span class="shop-section-title">
+            ${renderPixelIcon('sparkle', '#FFE066', 14)}
+            <span>DAILY ROTATION</span>
+          </span>
           <span class="deal-countdown" id="shopUtcCountdown">
-            ${renderPixelIcon('clock', '#FFB800', 10)} <span id="shopUtcTime">ENDS IN --:--:--</span>
+            ${renderPixelIcon('clock', '#FFB800', 12)} <span id="shopUtcTime">ENDS IN --:--:--</span>
           </span>
         </div>
         ${renderBundleCard(featured.bundle, '-feat')}
-        <div class="section-label" style="margin-bottom:6px;">
-          <span>DAILY DEAL (25% OFF)</span>
-          <span class="section-value">${dailyDeal.label}</span>
+        <div class="shop-section-head">
+          <span class="shop-section-title">${renderPixelIcon('fire', '#FF2D7A', 14)} DAILY DEALS</span>
+          <span class="shop-section-sub">25% OFF · ${dailyDeal.label}</span>
         </div>
-        <div class="inv-grid">
+        <div class="inv-grid inv-grid--deals">
           ${renderTileHtml(dailyDeal.item, dailyDeal.priceStars, dailyDeal.discountPct)}
           ${featured.items[0] ? renderTileHtml(featured.items[0].item, featured.items[0].priceStars, featured.items[0].discountPct) : ''}
         </div>
         ${
           weekend
-            ? `<div class="section-label" style="margin-bottom:6px;">
-                 <span>WEEKEND OFFER (FRI-SUN)</span>
-                 <span class="section-value" style="color:#FFB800;">LEGENDARY</span>
+            ? `<div class="shop-section-head">
+                 <span class="shop-section-title">${renderPixelIcon('crown', '#FFB800', 14)} WEEKEND OFFER</span>
+                 <span class="shop-section-sub">FRI–SUN · LEGENDARY</span>
                </div>
-               <div class="inv-grid">
+               <div class="inv-grid inv-grid--deals">
                  ${renderTileHtml(weekend.item, weekend.priceStars, weekend.discountPct)}
                  ${featured.items[1] ? renderTileHtml(featured.items[1].item, featured.items[1].priceStars, featured.items[1].discountPct) : ''}
                </div>`
             : featured.items[1]
-            ? `<div class="section-label" style="margin-bottom:6px;">
-                 <span>FEATURED PICK</span>
-                 <span class="section-value">20% OFF</span>
+            ? `<div class="shop-section-head">
+                 <span class="shop-section-title">${renderPixelIcon('star', '#FFB800', 14)} FEATURED PICK</span>
+                 <span class="shop-section-sub">20% OFF</span>
                </div>
-               <div class="inv-grid">
+               <div class="inv-grid inv-grid--deals">
                  ${renderTileHtml(featured.items[1].item, featured.items[1].priceStars, featured.items[1].discountPct)}
                </div>`
             : ''
@@ -272,7 +275,7 @@ export function ShopScreen(container, nav, params = {}) {
           <div class="inv-grid" data-testid="shop-list">
             ${list.map((it) => renderTileHtml(it)).join('')}
           </div>
-          <div class="mono" style="font-size:7px;color:#8F9BBF;text-align:center;margin-top:8px;">
+          <div class="mono" style="font-size:10px;color:#8F9BBF;text-align:center;margin-top:6px;">
             FREE NUMBERS: 01–99 · DUPLICATE NUMBERS ALLOWED (PLATE = RARITY)
           </div>
         `;
@@ -305,34 +308,40 @@ export function ShopScreen(container, nav, params = {}) {
     }
 
     container.innerHTML = `
-      <div class="topbar">
-        <button type="button" class="px-btn topbar-back" id="btnShopBack">
-          ${renderPixelIcon('back', '#FFFFFF', 14)}
-          <span>HOME</span>
-        </button>
-        <h2 class="topbar-title">SHOP</h2>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="px-btn" id="btnShopToInv" style="min-height:36px;padding:4px 8px;" aria-label="Inventory">
-            ${renderPixelIcon('backpack', '#00B86B', 14)}
+      <div class="arcade-container">
+        <div class="topbar">
+          <button type="button" class="px-btn topbar-back" id="btnShopBack">
+            ${renderPixelIcon('back', '#FFFFFF', 14)}
+            <span>HOME</span>
           </button>
-          ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance(), 'shop-balance')}
+          <h2 class="topbar-title">SHOP</h2>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="px-btn" id="btnShopToInv" style="min-height:40px;padding:6px 10px;" aria-label="Inventory">
+              ${renderPixelIcon('backpack', '#00B86B', 16)}
+            </button>
+            ${renderCurrencyHeader(Economy.isAdmin(), Economy.getBalance(), 'shop-balance')}
+          </div>
         </div>
-      </div>
 
-      <div class="px-tab-strip" role="tablist" aria-label="Shop Categories">
-        ${SHOP_TABS.map(
-          (t) => `<button type="button" class="px-tab-btn ${activeTab === t.id ? 'is-active' : ''}" data-shop-tab="${t.id}" data-testid="shop-tab-${t.id}">${t.label}</button>`
-        ).join('')}
-      </div>
+        <div class="px-tab-strip" role="tablist" aria-label="Shop Categories">
+          ${SHOP_TABS.map((t) => {
+            const isAct = activeTab === t.id;
+            return `<button type="button" class="px-tab-btn ${isAct ? 'is-active' : ''}" data-shop-tab="${t.id}" data-testid="shop-tab-${t.id}">
+              ${renderPixelIcon(t.icon, isAct ? '#0B0E14' : '#FFE066', 14)}
+              <span>${t.label}</span>
+            </button>`;
+          }).join('')}
+        </div>
 
-      <div>${bodyHtml}</div>
+        <div style="display:flex;flex-direction:column;gap:12px;">${bodyHtml}</div>
 
-      <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
-        ${renderRefundRulesHtml()}
-        <button type="button" class="px-btn" id="btnShopReportIssue" style="min-height:36px;font-size:7px;">
-          ${renderPixelIcon('warning', '#FFB800', 10)}
-          <span>REPORT AN ISSUE</span>
-        </button>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+          ${renderRefundRulesHtml()}
+          <button type="button" class="px-btn" id="btnShopReportIssue" style="min-height:44px;font-size:10px;">
+            ${renderPixelIcon('warning', '#FFB800', 14)}
+            <span>REPORT AN ISSUE</span>
+          </button>
+        </div>
       </div>
     `;
 
@@ -360,7 +369,8 @@ export function ShopScreen(container, nav, params = {}) {
         cfg.number = item.numberValue || cfg.number;
         cfg.numberCode = item.numberCode || null;
       }
-      renderCharacter(ctx, cfg, 0, 0, 3, { facing: 'down', showNumber: true });
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      renderCharacter(ctx, cfg, 0, 0, 4, { facing: 'down', showNumber: true });
     });
 
     // Paint real baked pixel emote sprite previews

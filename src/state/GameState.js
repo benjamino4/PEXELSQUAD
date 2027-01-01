@@ -106,9 +106,11 @@ export const GameState = {
     const rank = result.rank || MAX_PLAYERS;
     const survivorsLeft = Math.max(1, result.survivorsCount || 50);
 
-    const xpEarned = survived ? 80 + roundSpec.round * 35 : 20 + Math.round((MAX_PLAYERS - rank) * 0.15);
-    // Part 2 rule: NO stored Stars balance; standard rounds award 0 $CLICK (earned in admin official tournaments/missions)
-    const clickReward = 0;
+    const baseXp = survived ? 80 + roundSpec.round * 35 : 20 + Math.round((MAX_PLAYERS - rank) * 0.15);
+    const bonusXp = survived ? Math.max(0, Number(result.bonusXp) || 0) : 0;
+    const xpEarned = baseXp + bonusXp;
+    // Standard rounds award 0 $CLICK; harder Dalgona blind-tin survivors earn difficulty bonus $CLICK
+    const clickReward = survived ? Math.max(0, Number(result.bonusClick) || 0) : 0;
 
     this.stats.gamesPlayed += 1;
     this.stats.xp += xpEarned;
@@ -119,7 +121,7 @@ export const GameState = {
     let isChampion = false;
     if (survived) {
       this.stats.roundsSurvived += 1;
-      if (this.season.roundIndex >= SEASON_ROUNDS.length - 1) {
+      if (result.isChampion || roundSpec.isFinal || this.season.roundIndex >= SEASON_ROUNDS.length - 1) {
         isChampion = true;
         this.stats.seasonsWon += 1;
       }
@@ -138,6 +140,7 @@ export const GameState = {
       roundName: roundSpec.name,
       gameId: roundSpec.gameId,
       xpEarned,
+      bonusXp,
       clickEarned: clickReward,
       starsEarned: 0,
       tokensEarned: clickReward,

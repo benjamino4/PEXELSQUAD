@@ -115,14 +115,35 @@ body {
   background-size: 8px 8px;
 }
 
-/* Pixel-bordered panels (9-slice / stepped look) */
+/* Responsive 16-bit Arcade Container (max-w-4xl desktop, px-3 mobile) */
+.arcade-container {
+  width: 100%;
+  max-width: 896px;
+  margin: 0 auto;
+  padding: 0 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .arcade-container {
+    padding: 0 6px 20px;
+    gap: 10px;
+  }
+}
+
+/* Pixel-bordered panels (9-slice / chunky 16-bit bevel look) */
 .pixel-panel,
 .px-card {
   position: relative;
   background-color: var(--bg-panel);
-  border: 2px solid var(--border-black);
+  border: 3px solid var(--border-black);
   box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.1),
     inset 0 0 0 2px var(--border-pixel),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.5),
     4px 4px 0 #000000;
   padding: var(--sp-3);
 }
@@ -135,7 +156,9 @@ body {
 .px-card--green {
   border-color: var(--border-black);
   box-shadow:
+    inset 0 2px 0 var(--accent-green-light),
     inset 0 0 0 2px var(--accent-green),
+    inset 0 -3px 0 var(--accent-green-dark),
     4px 4px 0 #000000;
 }
 
@@ -143,7 +166,9 @@ body {
 .px-card--gold {
   border-color: var(--border-black);
   box-shadow:
+    inset 0 2px 0 var(--accent-gold-light),
     inset 0 0 0 2px var(--accent-gold),
+    inset 0 -3px 0 var(--accent-gold-dark),
     4px 4px 0 #000000;
 }
 
@@ -151,22 +176,54 @@ body {
 .px-card--pink {
   border-color: var(--border-black);
   box-shadow:
+    inset 0 2px 0 var(--accent-pink-light),
     inset 0 0 0 2px var(--accent-pink),
+    inset 0 -3px 0 var(--accent-pink-dark),
+    4px 4px 0 #000000;
+}
+
+.pixel-panel--cyan,
+.px-card--cyan {
+  border-color: var(--border-black);
+  box-shadow:
+    inset 0 2px 0 #99F6FF,
+    inset 0 0 0 2px var(--accent-cyan),
+    inset 0 -3px 0 #007A8A,
     4px 4px 0 #000000;
 }
 
 .pixel-panel--red {
   border-color: var(--border-black);
   box-shadow:
+    inset 0 2px 0 var(--accent-red-light),
     inset 0 0 0 2px var(--accent-red),
+    inset 0 -3px 0 var(--accent-red-dark),
     4px 4px 0 #000000;
 }
 
 .pixel-panel--dashed {
-  border: 2px dashed var(--accent-gold);
+  border: 3px dashed var(--accent-gold);
   box-shadow: 4px 4px 0 #000000;
   background-color: var(--bg-panel);
 }
+
+/* Chunky stepped corner rivets */
+.arcade-rivets {
+  position: relative;
+}
+.arcade-rivets::before,
+.arcade-rivets::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  top: 4px;
+  background-color: rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+  z-index: 2;
+}
+.arcade-rivets::before { left: 4px; }
+.arcade-rivets::after { right: 4px; }
 
 .pixel-panel--gold-solid {
   border: 2px solid #000000;
@@ -187,20 +244,21 @@ body {
   justify-content: space-between;
   gap: var(--sp-2);
   margin: calc(var(--sp-3) * -1) calc(var(--sp-3) * -1) var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px var(--sp-3);
   background-color: var(--bg-raised);
-  border-bottom: 2px solid #000000;
+  border-bottom: 3px solid #000000;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
 }
 
 .pixel-panel-header--green {
   background-color: var(--accent-green);
   color: #FFFFFF;
-  text-shadow: 1px 1px 0 #000000;
+  text-shadow: 2px 2px 0 #000000;
 }
 
 .pixel-panel-header--gold {
@@ -211,7 +269,7 @@ body {
 .pixel-panel-header--pink {
   background-color: var(--accent-pink);
   color: #FFFFFF;
-  text-shadow: 1px 1px 0 #000000;
+  text-shadow: 2px 2px 0 #000000;
 }
 
 /* Chunky Pixel Buttons (>=44px touch targets) */
@@ -223,21 +281,21 @@ body {
   gap: var(--sp-2);
   min-height: 44px;
   padding: var(--sp-2) var(--sp-3);
-  border: 2px solid #000000;
+  border: 3px solid #000000;
   background-color: var(--bg-raised);
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+    inset 0 3px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.42),
     0 4px 0 #000000;
-  transition: none;
+  transition: transform 60ms steps(2, end), box-shadow 60ms steps(2, end);
 }
 
 .pixel-btn:hover:not(:disabled),
@@ -248,7 +306,7 @@ body {
 .pixel-btn:active:not(:disabled),
 .px-btn:active:not(:disabled) {
   transform: translateY(4px);
-  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 0 #000000;
 }
 
 .pixel-btn:disabled,
@@ -647,3 +705,61 @@ input[type='range'].number-slider::-moz-range-thumb {
     transform: translateY(-2px);
   }
 }
+
+/* ==========================================================================
+   PERF-LITE MODE (2GB RAM / low-end mobile WebView optimization)
+   Applied via PerfConfig to #app.perf-lite and body.perf-lite
+   ========================================================================== */
+.perf-lite *,
+.perf-lite *::before,
+.perf-lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.perf-lite.crt-enabled::after,
+.perf-lite .crt-enabled::after {
+  display: none !important;
+}
+
+.perf-lite .px-svg--float,
+.perf-lite .px-svg--pulse,
+.perf-lite .px-doll-eye-glow,
+.perf-lite .px-asset--doll-warning,
+.perf-lite .is-shaking,
+.perf-lite .screen-shake {
+  animation: none !important;
+}
+
+.perf-lite .pixel-panel,
+.perf-lite .px-card,
+.perf-lite .pixel-panel--green,
+.perf-lite .px-card--green,
+.perf-lite .pixel-panel--gold,
+.perf-lite .px-card--gold,
+.perf-lite .pixel-panel--pink,
+.perf-lite .px-card--pink,
+.perf-lite .pixel-panel--cyan,
+.perf-lite .px-card--cyan,
+.perf-lite .pixel-panel--red {
+  box-shadow: 2px 2px 0 #000000 !important;
+}
+
+.perf-lite .pixel-btn,
+.perf-lite .px-btn,
+.perf-lite .px-btn--cta {
+  box-shadow: 0 2px 0 #000000 !important;
+  transition: none !important;
+}
+
+.perf-lite .pixel-btn:active:not(:disabled),
+.perf-lite .px-btn:active:not(:disabled),
+.perf-lite .px-btn--cta:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none !important;
+}
+
+.perf-lite .screen-view {
+  transition: none !important;
+}
+
